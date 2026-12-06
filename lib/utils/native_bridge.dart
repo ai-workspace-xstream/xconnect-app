@@ -1120,7 +1120,7 @@ class NativeBridge {
   }
 
   static Future<({String configPath, String? nodeId})>
-      _resolveOrBootstrapIosTunnelConfigPath() async {
+      _resolveOrBootstrapDarwinTunnelConfigPath() async {
     final resolved = await _resolveTunnelNodeConfig();
     if (resolved != null) {
       final nodeId = resolved.node.managedNodeId;
@@ -1633,25 +1633,27 @@ class NativeBridge {
     }
   }
 
-  static Future<String> ensureIosSystemVpnProfileRegistered() async {
-    if (!Platform.isIOS) {
+  static Future<String> ensureDarwinSystemVpnProfileRegistered() async {
+    if (!_isDarwin) {
       return '当前平台无需注册 System VPN 配置';
     }
 
     _ensureDarwinFlutterApiReady();
     try {
-      final resolved = await _resolveOrBootstrapIosTunnelConfigPath();
+      final resolved = await _resolveOrBootstrapDarwinTunnelConfigPath();
       final profile = await _buildDefaultTunnelProfile(
         configPath: resolved.configPath,
         nodeId: resolved.nodeId,
       );
-      final saveResult = await _saveIosPacketTunnelProfileIfNeeded(
-        profile,
-        force: true,
-      );
-      return saveResult == 'profile_saved' || saveResult == 'profile_unchanged'
-          ? 'iOS System VPN 配置已注册到系统列表'
-          : saveResult;
+      final saveResult = Platform.isIOS
+          ? await _saveIosPacketTunnelProfileIfNeeded(profile, force: true)
+          : await _darwinHostApi.savePacketTunnelProfile(profile);
+      if (saveResult == 'profile_saved' || saveResult == 'profile_unchanged') {
+        return Platform.isIOS
+            ? 'iOS System VPN 配置已注册到系统列表'
+            : 'System VPN 配置已注册到系统列表';
+      }
+      return saveResult;
     } on MissingPluginException {
       return '插件未实现';
     } on PlatformException catch (e) {
@@ -1659,6 +1661,29 @@ class NativeBridge {
     } catch (e) {
       return '注册失败: $e';
     }
+  }
+
+  static Future<String> ensureIosSystemVpnProfileRegistered() async {
+    if (!Platform.isIOS) {
+      return '当前平台无需注册 System VPN 配置';
+    }
+    return ensureDarwinSystemVpnProfileRegistered();
+  }
+
+  static Future<({bool ok, String message})>
+      requestPacketTunnelAuthorization() async {
+    if (_isDarwin) {
+      final result = await ensureDarwinSystemVpnProfileRegistered();
+      final ok = !result.startsWith('注册失败:') &&
+          result != '插件未实现' &&
+          result != '当前平台无需注册 System VPN 配置';
+      return (ok: ok, message: result);
+    }
+    if (Platform.isAndroid) {
+      final result = await openVpnSettings();
+      return (ok: result == 'opened', message: result);
+    }
+    return (ok: false, message: 'unsupported');
   }
 
   /// Start Packet Tunnel on Darwin platforms.

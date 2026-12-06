@@ -401,10 +401,17 @@ class AppLocalizations {
       'resetAll': 'Reset All Connections',
       'permissionGuide': 'Permissions Guide',
       'permissionGuideIntro':
-          'Follow the steps below in Privacy & Security to grant permissions:',
+          'Complete the steps below to enable System VPN and background permissions:',
       'permissionGuideSteps':
-          '1. Allow the app to read and write its Application Support directory\n2. Allow System VPN (NetworkExtension / Packet Tunnel)\n3. When macOS shows the authorization prompt for XConnect, choose Allow\n4. Confirm LaunchAgent can start in the current user session\n5. Confirm the app can query system network settings',
+          '1. Allow the app to read and write its Application Support directory\n2. Click "Authorize System VPN" below to trigger the macOS NetworkExtension prompt\n3. When macOS shows the authorization prompt for XConnect, choose Allow\n4. Confirm LaunchAgent can start in the current user session\n5. Confirm the app can query system network settings',
       'openPrivacy': 'Open Privacy & Security',
+      'openVpnSettings': 'Open VPN Settings',
+      'permissionAuthorizeVpn': 'Authorize System VPN',
+      'permissionAuthorizingVpn': 'Requesting authorization...',
+      'permissionAuthorizeVpnSuccess':
+          'System VPN configuration has been authorized.',
+      'permissionAuthorizeVpnFailed':
+          'Could not complete System VPN authorization',
       'permissionFinished': 'All permissions completed',
       'permissionGuideFailureTitle': 'System VPN authorization needed',
       'permissionGuideFailureIntro':
@@ -986,10 +993,15 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'genDefaultNodes': '生成默认连接',
       'resetAll': '重置所有连接',
       'permissionGuide': '系统权限向导',
-      'permissionGuideIntro': '请在“隐私与安全性”中完成以下步骤：',
+      'permissionGuideIntro': '请按以下步骤完成系统 VPN 与后台权限授权：',
       'permissionGuideSteps':
-          '1. 允许应用读写 Application Support 配置目录\n2. 允许系统级 VPN（NetworkExtension / Packet Tunnel）权限\n3. 当 macOS 弹出 XConnect 授权提示时，选择允许\n4. 确认 LaunchAgent 能在当前用户会话中启动\n5. 确认应用可以查询系统网络设置',
+          '1. 允许应用读写 Application Support 配置目录\n2. 点击下方“请求系统 VPN 授权”触发 macOS NetworkExtension 弹窗\n3. 当 macOS 弹出 XConnect 授权提示时，选择“允许”\n4. 确认 LaunchAgent 能在当前用户会话中启动\n5. 确认应用可以查询系统网络设置',
       'openPrivacy': '打开隐私与安全性',
+      'openVpnSettings': '打开 VPN 设置',
+      'permissionAuthorizeVpn': '请求系统 VPN 授权',
+      'permissionAuthorizingVpn': '正在请求授权...',
+      'permissionAuthorizeVpnSuccess': '系统 VPN 授权已完成。',
+      'permissionAuthorizeVpnFailed': '系统 VPN 授权未完成',
       'permissionFinished': '权限检查已完成',
       'permissionGuideFailureTitle': '需要完成系统 VPN 授权',
       'permissionGuideFailureIntro':

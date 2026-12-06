@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/global_config.dart' show GlobalState;
 import '../utils/native_bridge.dart';
@@ -30,15 +32,36 @@ class PermissionGuideReport {
 class PermissionGuideService {
   static const _prefsKey = 'permissionGuideDone';
 
+  @visibleForTesting
+  static Future<PermissionGuideReport> Function()?
+      inspectSystemPermissionsOverride;
+
+  @visibleForTesting
+  static Future<({bool ok, String message})> Function()?
+      requestPacketTunnelAuthorizationOverride;
+
+  @visibleForTesting
+  static Future<void> Function()? openVpnSettingsOverride;
+
+  @visibleForTesting
+  static Future<void> Function()? openSecuritySettingsOverride;
+
   static bool looksLikePacketTunnelPermissionDenied(String? message) {
     final normalized = (message ?? '').trim().toLowerCase();
     if (normalized.isEmpty) return false;
+    final hasAppleVpnReadWriteDenied =
+        normalized.contains('nevpnerrordomain') &&
+            (normalized.contains('code=5') ||
+                normalized.contains('configurationreadwritefailed'));
     return normalized.contains('permission denied') ||
         normalized.contains('vpn_permission_required') ||
         normalized.contains('vpn_permission_requested') ||
         normalized.contains('vpn_permission_denied') ||
         normalized.contains('authorization denied') ||
-        normalized.contains('not authorized');
+        normalized.contains('not authorized') ||
+        normalized.contains('user canceled') ||
+        normalized.contains('user cancelled') ||
+        hasAppleVpnReadWriteDenied;
   }
 
   static Future<bool> shouldPromptForPacketTunnelAuthorization({
@@ -57,7 +80,7 @@ class PermissionGuideService {
     }
     try {
       final status = await NativeBridge.getPacketTunnelStatus();
-      if (status.status == 'not_configured') {
+      if (status.status == 'not_configured' || status.status == 'invalid') {
         return true;
       }
       return looksLikePacketTunnelPermissionDenied(status.lastError);
@@ -76,12 +99,96 @@ class PermissionGuideService {
   }
 
   static Future<PermissionGuideReport> inspectSystemPermissions() async {
+    final override = inspectSystemPermissionsOverride;
+    if (override != null) {
+      return override();
+    }
     final items = <PermissionCheckItem>[];
     items.add(await _checkAppSupportWritable());
     items.add(await _checkPacketTunnelPermission());
     items.add(await _checkLaunchAgentReadiness());
     items.add(await _checkNetworkQueryCapability());
     return PermissionGuideReport(items);
+  }
+
+  static bool canRequestPacketTunnelAuthorizationInDialog() {
+    return Platform.isMacOS ||
+        Platform.isIOS ||
+        requestPacketTunnelAuthorizationOverride != null;
+  }
+
+  static bool canOpenVpnSettingsInDialog() {
+    return Platform.isMacOS ||
+        Platform.isAndroid ||
+        openVpnSettingsOverride != null;
+  }
+
+  static Future<({bool ok, String message})>
+      requestPacketTunnelAuthorization() async {
+    final override = requestPacketTunnelAuthorizationOverride;
+    if (override != null) {
+      return override();
+    }
+    return NativeBridge.requestPacketTunnelAuthorization();
+  }
+
+  static Future<void> openVpnSettings() async {
+    final override = openVpnSettingsOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
+    if (Platform.isMacOS) {
+      await _openMacSystemSettings(
+        primaryUri:
+            'x-apple.systempreferences:com.apple.NetworkExtension-Settings.extension',
+        fallbackUri: 'x-apple.systempreferences:com.apple.preference.security',
+      );
+    } else if (Platform.isAndroid) {
+      await NativeBridge.openVpnSettings();
+    } else {
+      await openSecuritySettings();
+    }
+  }
+
+  static Future<void> openSecuritySettings() async {
+    final override = openSecuritySettingsOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
+    if (Platform.isMacOS) {
+      await _openMacSystemSettings(
+        primaryUri: 'x-apple.systempreferences:com.apple.preference.security',
+      );
+    } else if (Platform.isAndroid) {
+      await NativeBridge.openVpnSettings();
+    } else if (Platform.isWindows) {
+      await Process.run('cmd', ['/c', 'start', 'ms-settings:privacy']);
+    } else if (Platform.isLinux) {
+      await Process.run('xdg-open', ['settings://privacy']);
+    }
+  }
+
+  static Future<void> _openMacSystemSettings({
+    required String primaryUri,
+    String? fallbackUri,
+  }) async {
+    final primary = Uri.tryParse(primaryUri);
+    if (primary != null && await launchUrl(primary)) {
+      return;
+    }
+    final primaryProcess = await Process.run('open', [primaryUri]);
+    if (primaryProcess.exitCode == 0) {
+      return;
+    }
+    if (fallbackUri != null && fallbackUri != primaryUri) {
+      final fallback = Uri.tryParse(fallbackUri);
+      if (fallback != null && await launchUrl(fallback)) {
+        return;
+      }
+      await Process.run('open', [fallbackUri]);
+    }
   }
 
   static Future<PermissionCheckItem> _checkAppSupportWritable() async {
@@ -181,7 +288,7 @@ class PermissionGuideService {
     try {
       final status = await NativeBridge.getPacketTunnelStatus();
       final lastError = status.lastError?.trim();
-      if (status.status == 'not_configured') {
+      if (status.status == 'not_configured' || status.status == 'invalid') {
         return PermissionCheckItem(
           id: 'packet_tunnel',
           passed: false,
@@ -190,7 +297,7 @@ class PermissionGuideService {
               : 'Packet Tunnel manager is not configured.',
           suggestion: Platform.isAndroid
               ? 'Enable Tunnel Mode once to trigger the Android VPN permission prompt.'
-              : 'Enable system VPN once in app to trigger NetworkExtension permission prompt.',
+              : 'Click "Authorize System VPN" below to trigger the macOS NetworkExtension authorization prompt, then choose Allow.',
         );
       }
       if (status.status == 'unsupported') {
