@@ -8,7 +8,13 @@ import '../../utils/app_logger.dart';
 import '../l10n/app_localizations.dart';
 import '../../services/permission_guide_service.dart';
 import '../../services/desktop/desktop_platform_capabilities.dart';
+import '../../services/home_onboarding_state.dart';
+import '../../services/notifications/quota_notifications.dart';
+import '../../services/session/session_manager.dart';
+import '../../services/sync/desktop_sync_service.dart';
+import '../../services/sync/sync_state.dart';
 import '../../services/vpn_config_service.dart';
+import '../widgets/home_guidance_card.dart';
 import '../widgets/permission_guide_dialog.dart';
 import '../widgets/vpn_privacy_disclosure.dart';
 import '../widgets/log_console.dart' show LogLevel;
@@ -50,7 +56,18 @@ bool shouldStopInsteadOfStart({
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    this.onOpenConnectors,
+    this.onOpenImportConfig,
+    this.onOpenDiagnostics,
+    this.onOpenHelp,
+  });
+
+  final VoidCallback? onOpenConnectors;
+  final VoidCallback? onOpenImportConfig;
+  final VoidCallback? onOpenDiagnostics;
+  final VoidCallback? onOpenHelp;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -100,6 +117,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   PacketTunnelMetricsSnapshot _packetTunnelMetrics =
       const PacketTunnelMetricsSnapshot();
   AppLifecycleState _appLifecycleState = AppLifecycleState.resumed;
+  String? _dataPlaneFailureMessage;
+  bool _dismissedDataPlaneFailure = false;
+  bool _dismissedFirstPermissionTip = false;
+  String? _dismissedSyncError;
+  String? _dismissedHighLatencyNode;
 
   void _showMessage(String msg, {Color? bgColor}) {
     if (!mounted) return;
@@ -115,6 +137,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     GlobalState.nodeListRevision.addListener(_onNodeListRevisionChanged);
     GlobalState.activeNodeName.addListener(_onActiveNodeChanged);
     GlobalState.connectionMode.addListener(_onConnectionModeChanged);
+    SessionManager.instance.status.addListener(_onGuidanceSignalChanged);
+    DesktopSyncService.instance.syncing.addListener(_onGuidanceSignalChanged);
+    SyncStateStore.instance.summary.addListener(_onGuidanceSignalChanged);
+    QuotaNotifications.instance.addListener(_onGuidanceSignalChanged);
+    HomeOnboardingPreferences.instance.guideEnabled
+        .addListener(_onGuidanceSignalChanged);
+    HomeOnboardingPreferences.instance.completedFirstConnection
+        .addListener(_onGuidanceSignalChanged);
     _initializeConfig();
     _updateMonitoringState();
   }
@@ -129,7 +159,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     GlobalState.nodeListRevision.removeListener(_onNodeListRevisionChanged);
     GlobalState.activeNodeName.removeListener(_onActiveNodeChanged);
     GlobalState.connectionMode.removeListener(_onConnectionModeChanged);
+    SessionManager.instance.status.removeListener(_onGuidanceSignalChanged);
+    DesktopSyncService.instance.syncing
+        .removeListener(_onGuidanceSignalChanged);
+    SyncStateStore.instance.summary.removeListener(_onGuidanceSignalChanged);
+    QuotaNotifications.instance.removeListener(_onGuidanceSignalChanged);
+    HomeOnboardingPreferences.instance.guideEnabled
+        .removeListener(_onGuidanceSignalChanged);
+    HomeOnboardingPreferences.instance.completedFirstConnection
+        .removeListener(_onGuidanceSignalChanged);
     super.dispose();
+  }
+
+  void _onGuidanceSignalChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   Future<void> _initializeConfig() async {
@@ -191,13 +235,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onActiveNodeChanged() {
     if (!mounted) return;
+    final nextNode = GlobalState.activeNodeName.value;
     setState(() {
-      _activeNode = GlobalState.activeNodeName.value;
+      if (_activeNode != nextNode) {
+        _dataPlaneFailureMessage = null;
+        _dismissedDataPlaneFailure = false;
+        _dismissedHighLatencyNode = null;
+      }
+      _activeNode = nextNode;
       if (_activeNode.isNotEmpty) {
         _selectedNode = _activeNode;
         _highlightNode = _activeNode;
       }
     });
+    if (_hasActiveConnection) {
+      unawaited(
+        HomeOnboardingPreferences.instance.markFirstConnectionCompleted(),
+      );
+    }
     _syncConnectedMeta();
     _updateMonitoringState();
     if (_shouldPollPacketTunnelStatus) {
@@ -341,12 +396,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _packetTunnelStatus = status;
       if (_packetTunnelExplicitlyUnavailable) {
         _packetTunnelMetrics = const PacketTunnelMetricsSnapshot();
+        _dataPlaneFailureMessage = null;
+        _dismissedDataPlaneFailure = false;
         final activeNode = _activeNode.trim();
         if (activeNode.isNotEmpty) {
           _latencyByNode.remove(activeNode);
         }
       }
     });
+    if (_hasActiveConnection) {
+      unawaited(
+        HomeOnboardingPreferences.instance.markFirstConnectionCompleted(),
+      );
+    }
     if (!_isSwitchingNode &&
         _packetTunnelStatus.isStopped &&
         GlobalState.activeNodeName.value.isNotEmpty) {
@@ -719,8 +781,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _activeNode = nodeName;
         _selectedNode = nodeName;
         _highlightNode = nodeName;
+        _dataPlaneFailureMessage = null;
+        _dismissedDataPlaneFailure = false;
+        _dismissedHighLatencyNode = null;
       });
       GlobalState.activeNodeName.value = nodeName;
+      if (_hasActiveConnection) {
+        unawaited(
+          HomeOnboardingPreferences.instance.markFirstConnectionCompleted(),
+        );
+      }
       _syncConnectedMeta();
       _showMessage(msg);
       _scheduleClearHighlight();
@@ -768,6 +838,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final report = await NativeBridge.verifyTunnelDataPlane();
     if (!mounted) return;
     if (report.ok) {
+      if (_dataPlaneFailureMessage != null || _dismissedDataPlaneFailure) {
+        setState(() {
+          _dataPlaneFailureMessage = null;
+          _dismissedDataPlaneFailure = false;
+        });
+      }
       addAppLog('[tunnel] ${report.describe()}');
       return;
     }
@@ -776,8 +852,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       addAppLog('[tunnel] ${report.describe()}', level: LogLevel.info);
       return;
     }
-    addAppLog('[tunnel] ${report.describe()}', level: LogLevel.error);
-    _showMessage(report.describe());
+    final failureText = report.describe();
+    setState(() {
+      _dataPlaneFailureMessage = failureText;
+      _dismissedDataPlaneFailure = false;
+    });
+    addAppLog('[tunnel] $failureText', level: LogLevel.error);
+    _showMessage(failureText);
   }
 
   Future<void> _maybeShowPacketTunnelPermissionGuide(
@@ -850,27 +931,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return _LatencyVisual(
         value: '${latency}ms',
         color: xc.success,
-        label: '',
+        label: context.l10n.get('homeStatusGood'),
       );
     }
     if (latency <= 500) {
       return _LatencyVisual(
         value: '${latency}ms',
         color: xc.warning,
-        label: '',
+        label: context.l10n.get('homeStatusFair'),
       );
     }
     if (latency <= 800) {
       return _LatencyVisual(
         value: '${latency}ms',
         color: xc.error,
-        label: '',
+        label: context.l10n.get('homeStatusHigh'),
       );
     }
     return _LatencyVisual(
       value: '${latency}ms',
       color: xc.error,
-      label: '',
+      label: context.l10n.get('homeStatusHigh'),
     );
   }
 
@@ -1419,20 +1500,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildNodeSummarySection(BuildContext context) {
     final node = _resolveActionNode();
     final hasNodes = vpnNodes.isNotEmpty;
+    final canImportFromEmptyRow =
+        !hasNodes && widget.onOpenImportConfig != null;
 
     return _buildMonitoringCard(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         children: [
           Semantics(
-            button: hasNodes,
-            enabled: hasNodes,
+            button: hasNodes || canImportFromEmptyRow,
+            enabled: hasNodes || canImportFromEmptyRow,
             expanded: hasNodes ? _showNodeOptions : null,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.card),
               onTap: hasNodes
                   ? () => setState(() => _showNodeOptions = !_showNodeOptions)
-                  : null,
+                  : widget.onOpenImportConfig,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
@@ -1448,7 +1531,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            context.l10n.get('nodeList'),
+                            vpnNodes.length > 1
+                                ? '${context.l10n.get('nodeList')} (${vpnNodes.length})'
+                                : context.l10n.get('nodeList'),
                             style: Theme.of(context).textTheme.labelSmall,
                           ),
                           const SizedBox(height: 4),
@@ -1505,6 +1590,110 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _handleSyncNow() async {
+    final result = await DesktopSyncService.instance.syncNow(manual: true);
+    if (!mounted ||
+        result.message == DesktopSyncService.sessionExpiredMessage) {
+      return;
+    }
+    _showMessage(context.l10n.get(result.message));
+  }
+
+  Future<void> _dismissOnboardingGuide() async {
+    await HomeOnboardingPreferences.instance.dismissGuide();
+  }
+
+  Widget? _buildContextualBanner(
+    BuildContext context,
+    HomeGuidanceState guidance,
+  ) {
+    final l10n = context.l10n;
+    final syncError = SyncStateStore.instance.summary.value.lastError;
+
+    if (guidance.showDataPlaneFailureBanner && !_dismissedDataPlaneFailure) {
+      return HomeContextBanner(
+        tone: HomeContextBannerTone.warning,
+        icon: Icons.warning_amber_rounded,
+        title: l10n.get('onboardingDataPlaneFailureTitle'),
+        description: l10n.get('onboardingDataPlaneFailureDesc'),
+        primaryActionLabel: widget.onOpenDiagnostics != null
+            ? l10n.get('onboardingOpenDiagnostics')
+            : null,
+        onPrimaryAction: widget.onOpenDiagnostics,
+        onDismiss: () => setState(() => _dismissedDataPlaneFailure = true),
+      );
+    }
+
+    if (guidance.showPermissionDeniedBanner) {
+      return HomeContextBanner(
+        tone: HomeContextBannerTone.warning,
+        icon: Icons.security_rounded,
+        title: l10n.get('permissionGuideFailureTitle'),
+        description: l10n.get('permissionGuideTunnelDeniedHint'),
+        primaryActionLabel: l10n.get('onboardingOpenPermissionGuide'),
+        onPrimaryAction: () => showPermissionGuideDialog(
+          context,
+          failureMessage: _packetTunnelStatus.lastError,
+        ),
+      );
+    }
+
+    if (guidance.showSyncErrorBanner &&
+        syncError != null &&
+        _dismissedSyncError != syncError) {
+      return HomeContextBanner(
+        tone: HomeContextBannerTone.warning,
+        icon: Icons.sync_problem_rounded,
+        title: l10n.get('onboardingSyncErrorTitle'),
+        description: l10n.get(syncError),
+        primaryActionLabel: guidance.isSessionExpired
+            ? (widget.onOpenConnectors != null
+                ? l10n.get('connectorSignInAgain')
+                : null)
+            : l10n.get('onboardingRetrySync'),
+        onPrimaryAction: guidance.isSessionExpired
+            ? widget.onOpenConnectors
+            : _handleSyncNow,
+        onDismiss: () => setState(() => _dismissedSyncError = syncError),
+      );
+    }
+
+    if (guidance.showFirstPermissionTip && !_dismissedFirstPermissionTip) {
+      return HomeContextBanner(
+        tone: HomeContextBannerTone.info,
+        icon: Icons.verified_user_outlined,
+        title: l10n.get('onboardingFirstPermissionTitle'),
+        description: l10n.get('onboardingFirstPermissionDesc'),
+        primaryActionLabel: l10n.get('onboardingOpenPermissionGuide'),
+        onPrimaryAction: () => showPermissionGuideDialog(context),
+        onDismiss: () => setState(() => _dismissedFirstPermissionTip = true),
+      );
+    }
+
+    if (guidance.showHighLatencyHint &&
+        _dismissedHighLatencyNode != _activeNode) {
+      final hasAlternatives = vpnNodes.length > 1;
+      return HomeContextBanner(
+        tone: HomeContextBannerTone.info,
+        icon: Icons.speed_rounded,
+        title: l10n.get('onboardingHighLatencyTitle'),
+        description: l10n.get('onboardingHighLatencyDesc'),
+        primaryActionLabel: hasAlternatives
+            ? l10n.get('onboardingSwitchNode')
+            : (widget.onOpenDiagnostics != null
+                ? l10n.get('onboardingOpenDiagnostics')
+                : null),
+        onPrimaryAction: hasAlternatives
+            ? () => setState(() => _showNodeOptions = true)
+            : widget.onOpenDiagnostics,
+        onDismiss: () =>
+            setState(() => _dismissedHighLatencyNode = _activeNode),
+      );
+    }
+
+    return null;
+  }
+
   Widget _buildMonitoringDashboard(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1519,6 +1708,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final showsStop = _requiresPacketTunnelStatus
         ? _packetTunnelStatus.isActive || _tunnelPending
         : _hasActiveConnection;
+    final hasActiveTunnel = _hasActiveConnection ||
+        _tunnelPending ||
+        (_requiresPacketTunnelStatus && _packetTunnelStatus.isActive);
+    final syncSummary = SyncStateStore.instance.summary.value;
+    final guidance = resolveHomeGuidanceState(
+      hasNodes: vpnNodes.isNotEmpty,
+      isLoggedIn: SessionManager.instance.isLoggedIn,
+      isSyncing: DesktopSyncService.instance.syncing.value,
+      syncLastError: syncSummary.lastError,
+      quotaNotice: QuotaNotifications.instance.notice,
+      requiresPacketTunnelStatus: _requiresPacketTunnelStatus,
+      packetTunnelStatus: _packetTunnelStatus.status,
+      packetTunnelLastError: _packetTunnelStatus.lastError,
+      hasActiveConnection: _hasActiveConnection,
+      hasActiveTunnel: hasActiveTunnel,
+      onboardingActive: HomeOnboardingPreferences.instance.isActive,
+      activeLatencyMs:
+          _hasActiveConnection ? _latencyByNode[_activeNode] : null,
+      hasDataPlaneFailure: _dataPlaneFailureMessage != null,
+    );
+    final contextBanner = guidance.showEmptyOnboarding
+        ? null
+        : _buildContextualBanner(context, guidance);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         return Stack(
@@ -1527,56 +1740,78 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 860),
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 120),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildMonitoringDashboard(context),
-                      const SizedBox(height: 16),
-                      _buildNodeSummarySection(context),
-                    ],
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    20,
+                    16,
+                    guidance.hideConnectionFab ? 32 : 120,
                   ),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 20,
-              bottom: 20,
-              // The one ink block on this screen. Everything else on the home
-              // surface is a fill; this is the only element allowed to carry
-              // full contrast, because it is the primary action.
-              child: Semantics(
-                button: true,
-                enabled: canToggle,
-                child: FloatingActionButton.extended(
-                  heroTag: 'home_connection_control',
-                  backgroundColor: _hasActiveConnection ? xc.success : xc.ink,
-                  foregroundColor: xc.onInk,
-                  onPressed: canToggle ? _toggleFromFloatingButton : null,
-                  icon: !canToggle
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: xc.onInk,
-                          ),
+                  child: guidance.showEmptyOnboarding
+                      ? HomeEmptyOnboardingCard(
+                          state: guidance,
+                          syncErrorMessage: syncSummary.lastError != null
+                              ? context.l10n.get(syncSummary.lastError!)
+                              : null,
+                          onOpenConnectors: widget.onOpenConnectors,
+                          onOpenImportConfig: widget.onOpenImportConfig,
+                          onSyncNow: _handleSyncNow,
+                          onOpenHelp: widget.onOpenHelp,
+                          onDismissGuide: _dismissOnboardingGuide,
                         )
-                      : Icon(
-                          showsStop
-                              ? Icons.stop_rounded
-                              : Icons.play_arrow_rounded,
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildMonitoringDashboard(context),
+                            if (contextBanner != null) ...[
+                              const SizedBox(height: 16),
+                              contextBanner,
+                            ],
+                            const SizedBox(height: 16),
+                            _buildNodeSummarySection(context),
+                          ],
                         ),
-                  label: Text(
-                    !canToggle
-                        ? _connectionStateLabel(context)
-                        : (showsStop
-                            ? context.l10n.get('stopAcceleration')
-                            : context.l10n.get('startAcceleration')),
-                  ),
                 ),
               ),
             ),
+            if (!guidance.hideConnectionFab)
+              Positioned(
+                right: 20,
+                bottom: 20,
+                // The one ink block on this screen. Everything else on the home
+                // surface is a fill; this is the only element allowed to carry
+                // full contrast, because it is the primary action.
+                child: Semantics(
+                  button: true,
+                  enabled: canToggle,
+                  child: FloatingActionButton.extended(
+                    heroTag: 'home_connection_control',
+                    backgroundColor: _hasActiveConnection ? xc.success : xc.ink,
+                    foregroundColor: xc.onInk,
+                    onPressed: canToggle ? _toggleFromFloatingButton : null,
+                    icon: !canToggle
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: xc.onInk,
+                            ),
+                          )
+                        : Icon(
+                            showsStop
+                                ? Icons.stop_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                    label: Text(
+                      !canToggle
+                          ? _connectionStateLabel(context)
+                          : (showsStop
+                              ? context.l10n.get('stopAcceleration')
+                              : context.l10n.get('startAcceleration')),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },

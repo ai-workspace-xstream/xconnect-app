@@ -17,6 +17,7 @@ import '../../services/vpn_config_service.dart';
 import '../../services/telemetry/telemetry_service.dart';
 import '../../services/session/session_manager.dart';
 import '../../services/sync/desktop_sync_service.dart';
+import '../../services/home_onboarding_state.dart';
 import '../../services/mcp/runtime_mcp_service.dart';
 import '../../utils/app_logger.dart';
 import '../utils/app_theme.dart';
@@ -1442,6 +1443,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           icon: Icons.security,
           title: context.l10n.get('permissionGuide'),
           onTap: _showPermissionGuide,
+        ),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            HomeOnboardingPreferences.instance.guideEnabled,
+            HomeOnboardingPreferences.instance.completedFirstConnection,
+          ]),
+          builder: (context, _) {
+            return SettingsRow(
+              icon: Icons.explore_outlined,
+              title: context.l10n.get('onboardingGuideSettingTitle'),
+              description: context.l10n.get('onboardingGuideSettingDesc'),
+              kind: SettingsRowKind.toggle,
+              switchValue: HomeOnboardingPreferences.instance.isActive,
+              onSwitchChanged: (value) => unawaited(
+                HomeOnboardingPreferences.instance.setGuideEnabled(value),
+              ),
+            );
+          },
         ),
       ],
     );

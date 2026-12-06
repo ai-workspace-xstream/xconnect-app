@@ -25,6 +25,7 @@ import 'services/telemetry/telemetry_service.dart';
 import 'services/enterprise_http_overrides.dart';
 import 'services/vpn_config_service.dart';
 import 'services/global_proxy_service.dart';
+import 'services/home_onboarding_state.dart';
 import 'services/permission_guide_service.dart';
 import 'services/desktop/desktop_platform_capabilities.dart';
 import 'services/sync/desktop_sync_service.dart';
@@ -32,6 +33,7 @@ import 'services/session/session_manager.dart';
 import 'services/tun_settings_service.dart';
 import 'services/traffic_routing.dart';
 import 'services/tuning/client_tuning.dart';
+import 'utils/settings_tab_navigation.dart';
 import 'widgets/permission_guide_dialog.dart';
 import 'widgets/vpn_privacy_disclosure.dart';
 import 'widgets/log_console.dart' show LogLevel;
@@ -80,6 +82,11 @@ void main(List<String> args) async {
   }
   await SessionManager.instance.init();
   await VpnConfig.load(); // ✅ 启动时加载 assets + 本地配置
+  await HomeOnboardingPreferences.instance.init(
+    hasExistingSetup: VpnConfig.nodes.isNotEmpty ||
+        SessionManager.instance.isLoggedIn ||
+        GlobalState.permissionGuideDone.value,
+  );
   await QuotaNotifications.instance.init();
   await DesktopSyncService.instance.init();
   runApp(const MyApp());
@@ -167,6 +174,90 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         state == AppLifecycleState.inactive) {
       // ✅ 退出前自动保存配置
       VpnConfig.saveToFile();
+    }
+  }
+
+  void _openHomeTab() {
+    if (!mounted) return;
+    setState(() => _currentIndex = 0);
+  }
+
+  void _openConnectorsTab() {
+    if (!mounted) return;
+    setState(() => _currentIndex = 1);
+  }
+
+  void _openDiagnosticsTab() {
+    if (!mounted) return;
+    GlobalState.settingsTabRequest.value = const SettingsTabRequest(
+      id: SettingsTabId.diagnostics,
+    );
+    setState(() => _currentIndex = 2);
+  }
+
+  Future<void> _openHelpFromHome() async {
+    if (!mounted) return;
+    if (!_isMobileLayout(context)) {
+      setState(() => _currentIndex = 3);
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => HelpScreen(
+          breadcrumbItems: [
+            context.l10n.get('home'),
+            context.l10n.get('help'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openImportConfigSheet() async {
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<_AddNodeMenuAction>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    context.l10n.get('onboardingImportSheetTitle'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit),
+                  title: Text(context.l10n.get('addNodeManualInput')),
+                  onTap: () =>
+                      Navigator.pop(ctx, _AddNodeMenuAction.manualInput),
+                ),
+                if (Platform.isAndroid || Platform.isIOS)
+                  ListTile(
+                    leading: const Icon(Icons.qr_code_scanner),
+                    title: Text(context.l10n.get('addNodeScanQr')),
+                    onTap: () => Navigator.pop(ctx, _AddNodeMenuAction.scanQr),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.content_paste),
+                  title: Text(context.l10n.get('addNodeReadClipboard')),
+                  onTap: () =>
+                      Navigator.pop(ctx, _AddNodeMenuAction.readClipboard),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (selected != null && mounted) {
+      await _showAddNodeMenuAction(selected);
     }
   }
 
@@ -609,17 +700,25 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final homePage = HomeScreen(
+      onOpenConnectors: _openConnectorsTab,
+      onOpenImportConfig: _openImportConfigSheet,
+      onOpenDiagnostics: _openDiagnosticsTab,
+      onOpenHelp: _openHelpFromHome,
+    );
+    final loginPage = LoginScreen(onGoHome: _openHomeTab);
+
     final desktopPages = <Widget>[
-      const HomeScreen(),
-      const LoginScreen(),
+      homePage,
+      loginPage,
       const SettingsScreen(),
       const HelpScreen(),
       const AboutScreen(),
     ];
 
     final mobilePages = <Widget>[
-      const HomeScreen(),
-      const LoginScreen(),
+      homePage,
+      loginPage,
       const SettingsScreen(),
     ];
 

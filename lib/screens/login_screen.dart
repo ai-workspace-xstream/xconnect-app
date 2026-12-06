@@ -14,10 +14,13 @@ import '../services/sync/desktop_sync_service.dart';
 import '../services/sync/sync_state.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/app_theme.dart';
+import '../utils/global_config.dart';
 import '../widgets/account_deletion_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.onGoHome});
+
+  final VoidCallback? onGoHome;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -411,6 +414,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
               ),
+              if (widget.onGoHome != null) ...[
+                const SizedBox(height: 12),
+                ValueListenableBuilder<SyncSummary>(
+                  valueListenable: SyncStateStore.instance.summary,
+                  builder: (context, summary, _) {
+                    return ValueListenableBuilder<String>(
+                      valueListenable: GlobalState.activeNodeName,
+                      builder: (context, activeNode, _) {
+                        if (summary.nodeCount <= 0 ||
+                            activeNode.trim().isNotEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        return TextButton.icon(
+                          onPressed: widget.onGoHome,
+                          icon: const Icon(Icons.home_outlined, size: 18),
+                          label: Text(
+                            context.l10n.get('connectorGoHomeToConnect'),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
               if (AccountDeletionSession.capture(_sessionManager) != null)
                 TextButton(
                   onPressed: _handleAccountDeletion,

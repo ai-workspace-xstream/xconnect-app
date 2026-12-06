@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add a dismissible first-run onboarding guide and contextual setup/diagnostic banners on the Home screen across macOS, iOS, Android, Windows, and Linux, plus a Settings toggle to re-enable the guide and a quick return-to-Home action after connector sync.
+
 - Show the VPN privacy disclosure before the first connection initiated from Home or the tray.
 - Return users to XConnect after browser registration through a dedicated completion page. The App uses Accounts sign-in and the standalone website retains its social sign-in options.
 - Add a release-gated account deletion request for the managed Accounts service. A successful request signs the user out and reports that deletion is pending.
