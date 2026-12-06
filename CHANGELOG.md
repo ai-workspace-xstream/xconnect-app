@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add a dismissible first-run onboarding guide and contextual setup/diagnostic banners on the Home screen across macOS, iOS, Android, Windows, and Linux, plus a Settings toggle to re-enable the guide and a quick return-to-Home action after connector sync.
+
 - Wait for the system VPN to release the tunnel before reporting a disconnect on Android, iOS, macOS, Windows, and Linux.
 
 - Switch between connecting and registering an XConnect account from one connector form. Keep the self-hosting guide above the form and validate workspace details before sign-in.

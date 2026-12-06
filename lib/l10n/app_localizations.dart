@@ -46,29 +46,44 @@ class AppLocalizations {
           'Workspace sync is optional. XConnect is a client tool that helps you manage and establish secure connections to your own or authorized services.',
       'selfHostedConnector': 'Self-Hosted Connector',
       'connectorSelfHostAction': 'View self-hosting guide',
-      'connectorSelfHostHelp': 'Set up your own server, then import its VLESS link from the + menu. No account needed.',
-      'connectorSelfHostTooltip': 'Open the XConnect Edge Agent deployment guide on GitHub',
+      'connectorSelfHostHelp':
+          'Set up your own server, then import its VLESS link from the + menu. No account needed.',
+      'connectorSelfHostTooltip':
+          'Open the XConnect Edge Agent deployment guide on GitHub',
       'connectorRegisterAction': 'Create an XConnect account',
-      'connectorRegisterHelp': 'Registration opens in your browser. Return here to connect your account.',
+      'connectorRegisterHelp':
+          'Registration opens in your browser. Return here to connect your account.',
       'connectorSwitchToRegister': 'Need an XConnect account?',
       'connectorSwitchToLogin': 'Already have an account?',
       'connectorRegisterTooltip': 'Open XConnect registration in your browser',
       'connectorLinkUnavailable': 'Could not open the link in your browser.',
-      'workspaceEndpointHelp': 'Enter the address of your workspace’s Accounts service.',
-      'workspaceEndpointTooltip': 'Get this address from your workspace provider. Import VLESS links from the + menu.',
+      'workspaceEndpointHelp':
+          'Enter the address of your workspace’s Accounts service.',
+      'workspaceEndpointTooltip':
+          'Get this address from your workspace provider. Import VLESS links from the + menu.',
       'workspaceEndpointRequired': 'Enter your workspace endpoint.',
-      'workspaceEndpointInvalid': 'Enter a valid workspace URL, like https://accounts.example.com.',
+      'workspaceEndpointInvalid':
+          'Enter a valid workspace URL, like https://accounts.example.com.',
       'connectorAccountRequired': 'Enter your account name or email.',
       'connectorPasswordRequired': 'Enter your password.',
-      'connectorLoginFailed': 'Could not sign in. Check your workspace endpoint and network, then try again.',
-      'connectorLoginTimedOut': 'The request timed out. Check your network and try again.',
-      'connectorLoginTryLater': 'Too many attempts. Wait a moment and try again.',
-      'connectorLoginCredentialsRejected': 'The workspace rejected your sign-in. Check your account and password.',
-      'connectorLoginEndpointUnavailable': 'This address does not provide a sign-in service. Check your workspace endpoint.',
-      'connectorLoginServerUnavailable': 'The workspace service is temporarily unavailable. Try again later.',
-      'connectorLoginSessionMissing': 'The workspace did not return an active session. Try signing in again.',
-      'connectorMfaRestart': 'Verification has expired. Sign in again to request a new code.',
-      'connectorMfaVerificationFailed': 'Could not verify the code. Check your authenticator and try again.',
+      'connectorLoginFailed':
+          'Could not sign in. Check your workspace endpoint and network, then try again.',
+      'connectorLoginTimedOut':
+          'The request timed out. Check your network and try again.',
+      'connectorLoginTryLater':
+          'Too many attempts. Wait a moment and try again.',
+      'connectorLoginCredentialsRejected':
+          'The workspace rejected your sign-in. Check your account and password.',
+      'connectorLoginEndpointUnavailable':
+          'This address does not provide a sign-in service. Check your workspace endpoint.',
+      'connectorLoginServerUnavailable':
+          'The workspace service is temporarily unavailable. Try again later.',
+      'connectorLoginSessionMissing':
+          'The workspace did not return an active session. Try signing in again.',
+      'connectorMfaRestart':
+          'Verification has expired. Sign in again to request a new code.',
+      'connectorMfaVerificationFailed':
+          'Could not verify the code. Check your authenticator and try again.',
       'loginSuccess': 'Account connected',
       'teamDedicated': 'Team dedicated connections',
       'serviceValidity': 'Service valid until',
@@ -436,7 +451,8 @@ class AppLocalizations {
       'tunStatusConnecting': 'Connecting',
       'tunStatusDisconnected': 'Disconnected',
       'tunStatusDisconnecting': 'Disconnecting',
-      'vpnStopUnconfirmed': 'The connection is still active or its stop could not be confirmed. Try again.',
+      'vpnStopUnconfirmed':
+          'The connection is still active or its stop could not be confirmed. Try again.',
       'tunStatusInvalid': 'Invalid',
       'tunStatusReasserting': 'Reasserting',
       'tunStatusNotConfigured': 'Not configured',
@@ -552,6 +568,63 @@ echo | openssl s_client -connect grok.com:443 -servername grok.com -brief
 
 curl -I --max-time 15 https://grok.com
 curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
+      'onboardingBadge': 'Quick Setup',
+      'onboardingDismiss': 'Hide guide',
+      'onboardingDismissTooltip':
+          'Dismiss the setup guide. You can turn it back on anytime in Settings.',
+      'onboardingEmptyTitle': 'Ready to set up your secure tunnel?',
+      'onboardingEmptySubtitle':
+          'Connect a workspace account to sync nodes automatically, or import an existing connection configuration.',
+      'onboardingSyncingTitle': 'Syncing workspace connections…',
+      'onboardingSyncingSubtitle':
+          'Fetching available nodes for your account. This usually takes a few seconds.',
+      'onboardingSyncingBody': 'Syncing node list from your connector…',
+      'onboardingSyncErrorTitle': 'Connection sync could not finish',
+      'onboardingSyncErrorSubtitle':
+          'Retry syncing with your workspace, or import a connection configuration directly.',
+      'onboardingNoSyncedNodesTitle': 'No connections available yet',
+      'onboardingNoSyncedNodesSubtitle':
+          'Your account is connected, but no nodes have been synced yet. Retry sync or import a configuration manually.',
+      'onboardingQuotaPausedTitle': 'Workspace sync is paused',
+      'onboardingQuotaPausedSubtitle':
+          'Account quota is exhausted on the server. Check your workspace plan, or import a custom connection configuration.',
+      'onboardingChecklistTitle': 'Setup checklist',
+      'onboardingStep1Title': 'Add a connection configuration',
+      'onboardingStep1Desc':
+          'Connect your workspace account or import a VLESS link.',
+      'onboardingStep2Title': 'Allow system VPN permission',
+      'onboardingStep2Desc':
+          'Approve the OS secure tunnel authorization when starting.',
+      'onboardingStep3Title': 'Start secure connection',
+      'onboardingStep3Desc':
+          'Pick a node and tap Start Connection on the Home screen.',
+      'onboardingConnectAccount': 'Connect Account / Sign In',
+      'onboardingImportConfig': 'Already have a config? Import directly',
+      'onboardingImportCustom': 'Import custom connection',
+      'onboardingImportSheetTitle': 'Import connection configuration',
+      'onboardingRetrySync': 'Retry Sync',
+      'onboardingOpenConnectors': 'Open Connector settings',
+      'onboardingHelpTitle': 'Setup guide & troubleshooting',
+      'onboardingHelpDesc':
+          'View quick-start steps, Tunnel vs Proxy differences, and FAQs.',
+      'onboardingFirstPermissionTitle':
+          'First connection requires VPN approval',
+      'onboardingFirstPermissionDesc':
+          'When you tap Start Connection, the system will ask to allow XConnect to add a secure tunnel configuration.',
+      'onboardingOpenPermissionGuide': 'Permissions Guide',
+      'onboardingDataPlaneFailureTitle':
+          'Tunnel is up, but traffic check failed',
+      'onboardingDataPlaneFailureDesc':
+          'Open Connection Diagnostics to check DNS, TLS, or switch to another node.',
+      'onboardingOpenDiagnostics': 'Run Diagnostics',
+      'onboardingHighLatencyTitle': 'Current latency is high',
+      'onboardingHighLatencyDesc':
+          'Try switching to another node or check Connection Diagnostics.',
+      'onboardingSwitchNode': 'Switch Node',
+      'onboardingGuideSettingTitle': 'First-run setup guide',
+      'onboardingGuideSettingDesc':
+          'Show step-by-step guidance on Home when no connections are configured.',
+      'connectorGoHomeToConnect': 'Go to Home to Connect',
     },
     'zh': {
       'usageMonthly': '本月用量 / 额度',
@@ -595,7 +668,8 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'workspaceEndpointHelp': '填写工作区的 Accounts 账号服务地址。',
       'workspaceEndpointTooltip': '请向工作区服务方获取地址。VLESS 链接请从「+」菜单导入。',
       'workspaceEndpointRequired': '请填写工作区端点。',
-      'workspaceEndpointInvalid': '请输入有效的工作区地址，例如 https://accounts.example.com。',
+      'workspaceEndpointInvalid':
+          '请输入有效的工作区地址，例如 https://accounts.example.com。',
       'connectorAccountRequired': '请输入账号标识或邮箱。',
       'connectorPasswordRequired': '请输入密码。',
       'connectorLoginFailed': '无法登录。请检查工作区端点和网络后重试。',
@@ -1033,6 +1107,47 @@ echo | openssl s_client -connect grok.com:443 -servername grok.com -brief
 
 curl -I --max-time 15 https://grok.com
 curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
+      'onboardingBadge': '新手引导',
+      'onboardingDismiss': '关闭引导',
+      'onboardingDismissTooltip': '隐藏首次使用引导，可随时在“设置 -> 系统”中重新开启。',
+      'onboardingEmptyTitle': '准备好开启安全连接了吗？',
+      'onboardingEmptySubtitle': '连接工作区账号即可自动同步节点；若已有连接配置，也可以直接导入使用，无需强制注册。',
+      'onboardingSyncingTitle': '正在同步工作区节点…',
+      'onboardingSyncingSubtitle': '正在从连接器获取可用连接配置，请稍候。',
+      'onboardingSyncingBody': '正在同步可用连接列表…',
+      'onboardingSyncErrorTitle': '节点同步未完成',
+      'onboardingSyncErrorSubtitle': '请检查提示后重试同步，或直接导入自定义连接配置。',
+      'onboardingNoSyncedNodesTitle': '暂未获取到可用连接',
+      'onboardingNoSyncedNodesSubtitle': '账号已连接，但尚未同步到可用节点。可重试同步或手动导入配置。',
+      'onboardingQuotaPausedTitle': '工作区同步已暂停',
+      'onboardingQuotaPausedSubtitle': '当前账号服务端额度已用尽，请确认套餐状态后重试同步，或导入自定义配置。',
+      'onboardingChecklistTitle': '完成使用准备',
+      'onboardingStep1Title': '添加服务器连接配置',
+      'onboardingStep1Desc': '连接账号同步节点，或直接导入 VLESS 配置链接。',
+      'onboardingStep2Title': '完成系统 VPN 授权',
+      'onboardingStep2Desc': '首次开启安全隧道时，按系统弹窗提示允许建立 VPN 连接。',
+      'onboardingStep3Title': '开启安全连接',
+      'onboardingStep3Desc': '选择节点后点击“开始连接”，即可看到真实延迟与实时流量。',
+      'onboardingConnectAccount': '连接账号 / 注册',
+      'onboardingImportConfig': '已有配置？直接导入',
+      'onboardingImportCustom': '导入自定义配置',
+      'onboardingImportSheetTitle': '选择配置导入方式',
+      'onboardingRetrySync': '重新同步',
+      'onboardingOpenConnectors': '前往连接器',
+      'onboardingHelpTitle': '使用帮助与常见问题',
+      'onboardingHelpDesc': '查看快速上手步骤、隧道/代理模式区别与排障指引。',
+      'onboardingFirstPermissionTitle': '首次连接需要系统 VPN 授权',
+      'onboardingFirstPermissionDesc': '点击“开始连接”后，系统会弹出安全隧道权限请求，请点击允许以建立加密连接。',
+      'onboardingOpenPermissionGuide': '查看授权向导',
+      'onboardingDataPlaneFailureTitle': '隧道已建立，但连通性探测异常',
+      'onboardingDataPlaneFailureDesc': '建议打开连接诊断检查 DNS / TLS 状态，或尝试切换其他节点。',
+      'onboardingOpenDiagnostics': '连接诊断',
+      'onboardingHighLatencyTitle': '当前连接延迟较高',
+      'onboardingHighLatencyDesc': '可尝试切换其他节点，或进入诊断排查当前链路。',
+      'onboardingSwitchNode': '切换节点',
+      'onboardingGuideSettingTitle': '首次使用引导模式',
+      'onboardingGuideSettingDesc': '无可用连接配置时，在首页显示分步上手引导。',
+      'connectorGoHomeToConnect': '前往首页连接',
     },
   };
 
