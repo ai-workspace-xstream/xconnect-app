@@ -26,6 +26,10 @@ Windows、macOS、Linux、iOS 和 Android 使用相同的导入与应用内通�
 
 从 Apple 系统设置连接时，系统使用最近保存的 VPN 配置。全局代理需要使用启用 TLS 证书校验的标准节点。遇到不兼容的节点配置时，可以切回智能路由，或换用标准 TLS 配置。本地 HTTP 和 SOCKS 代理使用原有路由。
 
+## XHTTP 传输参数
+
+在 **设置 → 传输** 可以调整 XHTTP 节点的传输参数。客户端默认使用 `stream-up`，TLS ALPN 依次为 `h3`、`h2`、`http/1.1`，XMUX 最大并发为 `4-8`。已保存的模式和并发优先，其次使用节点或工作区下发的调优值，最后采用客户端默认值。
+
 ## 初始化与配置
 
 本手册将指导你如何在 macOS 上完成 XConnect 的初始化和默认节点生成操作。
@@ -152,8 +156,10 @@ DoH 则为业务 A 查询加密这一段传输。关闭 DoH 后重连即可恢�
 
 ## 连接器入门
 
+Windows、macOS、Linux、iOS 和 Android 均采用 Portal 优先的账号注册流程。新用户先在浏览器中的 XConnect Portal 完成注册。Portal 提供的第三方登录或验证步骤也在浏览器中完成。
+
 1. 在「连接器」点「查看自建部署指南」，按 [XConnect Edge Agent](https://github.com/ai-workspace-xstream/xconnect-edge-agent) 的说明部署服务端，再从右上角「+」导入 VLESS 链接。导入无需账号。
-2. 如需注册，点「还没有 XConnect 账号？」切换主按钮，再点「注册 XConnect 账号」进入浏览器。完成后返回「连接器」，点「已有账号？」切回连接表单。
+2. 如需注册，点「还没有 XConnect 账号？」，再点「注册 XConnect 账号」在系统浏览器打开 XConnect Portal。看到 Portal 的注册完成页后，返回应用的「连接器」，点「已有账号？」切回连接表单。
 3. 填写工作区服务方提供的 Accounts 端点、账号和密码，再点「连接账号」。端点可以填域名或 HTTP(S) 账号服务地址，例如 `https://accounts.example.com`。
 
 ## 自托管连接器登录异常

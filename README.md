@@ -50,15 +50,13 @@ make build-macos-arm64
 <!-- SUPPORT_MATRIX:START -->
 | 平台 | 架构 | 测试状态 | 下载 |
 |------|------|----------|------|
-| macOS | arm64 | ✅ 已测试 | [DMG](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-latest-57ace8f.dmg) |
-| macOS | x64 | ⚠️ 未测试 | — |
-| Linux | x64 | ✅ 已测试 | [DEB](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-linux-amd64.deb) / [RPM](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-linux-x86_64.rpm) / [AppImage](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-linux.AppImage) / [TAR.GZ](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-linux-x64.tar.gz) / [ZIP](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-linux.zip) |
-| Linux | arm64 | ⚠️ 未测试 | — |
-| Windows | x64 | ✅ 已测试 | [Portable EXE](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-windows-portable.exe) / [ZIP](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-windows.zip) / [MSI](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect-windows.msi) |
-| Android | arm64 | ✅ 已测试 | [APK](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/app-release.apk) |
-| iOS | arm64 | ✅ 已测试 | [IPA](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-45150547981-57ace8f/xconnect.ipa) |
+| macOS   | arm64 | ✅ 已测试 | [DMG](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-latest-01027bf.dmg) |
+| Linux   | x64   | ✅ 已测试 | [DEB](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-linux-amd64.deb) / [RPM](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-linux-x86_64.rpm) / [AppImage](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-linux.AppImage) / [TAR.GZ](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-linux-x64.tar.gz) / [ZIP](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-linux.zip) |
+| Windows | x64   | ✅ 已测试 | [Portable EXE](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-windows-portable.exe) / [ZIP](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-windows.zip) / [MSI](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect-windows.msi) |
+| Android | arm64 | ✅ 已测试 | [APK](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/app-release.apk) |
+| iOS | arm64     | ✅ 已测试 | [IPA](https://github.com/ai-workspace-xstream/xconnect-app/releases/download/latest-47518122546-01027bf/xconnect.ipa) |
 
-> 自动更新：当前下载链接指向 GitHub Release [`latest-45150547981-57ace8f`](https://github.com/ai-workspace-xstream/xconnect-app/releases/tag/latest-45150547981-57ace8f).
+> 自动更新：当前下载链接指向 GitHub Release [`latest-47518122546-01027bf`](https://github.com/ai-workspace-xstream/xconnect-app/releases/tag/latest-47518122546-01027bf).
 <!-- SUPPORT_MATRIX:END -->
 
 All download buttons currently point to the latest GitHub release page.
