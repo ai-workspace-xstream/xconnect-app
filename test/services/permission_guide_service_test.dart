@@ -24,6 +24,27 @@ void main() {
       );
     });
 
+    test('matches Apple NEVPNErrorDomain read/write and cancel errors', () {
+      expect(
+        PermissionGuideService.looksLikePacketTunnelPermissionDenied(
+          'Error Domain=NEVPNErrorDomain Code=5 "permission denied"',
+        ),
+        isTrue,
+      );
+      expect(
+        PermissionGuideService.looksLikePacketTunnelPermissionDenied(
+          'NEVPNErrorDomain code=5 configurationReadWriteFailed',
+        ),
+        isTrue,
+      );
+      expect(
+        PermissionGuideService.looksLikePacketTunnelPermissionDenied(
+          'User canceled authorization prompt',
+        ),
+        isTrue,
+      );
+    });
+
     test('ignores unrelated failures', () {
       expect(
         PermissionGuideService.looksLikePacketTunnelPermissionDenied(
