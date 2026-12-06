@@ -38,6 +38,8 @@ class SessionManager {
 
   static final SessionManager instance = SessionManager._();
 
+  static const String defaultWorkspaceEndpoint = 'https://accounts.svc.plus';
+
   static const _prefsBaseUrlKey = 'session.baseUrl';
   static const _prefsCookieKey = 'session.cookie';
   static const _prefsTokenKey = 'session.token';

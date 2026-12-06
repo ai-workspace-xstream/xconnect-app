@@ -7,7 +7,8 @@ class AppLocalizations {
   static const _localizedValues = <String, Map<String, String>>{
     'en': {
       'vpnPrivacyDisclosureTitle': 'Before you connect',
-      'vpnPrivacyDisclosureBody': 'XConnect forwards your traffic through the server you select to provide connectivity and acceleration. XConnect-operated servers use AWS Lightsail and UCloud VPS. Server logs are kept for three days for maintenance and troubleshooting. XConnect does not grant third parties access to user data. If you use another server or DNS resolver, its operator handles the traffic or queries it receives. Privacy policy: https://xworktech.com/privacy/',
+      'vpnPrivacyDisclosureBody':
+          'XConnect forwards your traffic through the server you select to provide connectivity and acceleration. XConnect-operated servers use AWS Lightsail and UCloud VPS. Server logs are kept for three days for maintenance and troubleshooting. XConnect does not grant third parties access to user data. If you use another server or DNS resolver, its operator handles the traffic or queries it receives. Privacy policy: https://xworktech.com/privacy/',
       'vpnPrivacyDisclosureContinue': 'Continue to connect',
       'usageMonthly': 'Month to date / allowance',
       'usageLoading': 'Loading…',
@@ -91,7 +92,7 @@ class AppLocalizations {
       'loginSuccess': 'Account connected',
       'teamDedicated': 'Team dedicated connections',
       'serviceValidity': 'Service valid until',
-      'serverAddressHint': 'https://accounts.example.com',
+      'serverAddressHint': 'https://accounts.svc.plus',
       'settings': 'Settings',
       'logs': 'Logs',
       'help': 'Help',
@@ -667,7 +668,8 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
     },
     'zh': {
       'vpnPrivacyDisclosureTitle': '连接前的隐私说明',
-      'vpnPrivacyDisclosureBody': 'XConnect 通过你选择的服务端转发流量，提供网络连接和加速。XConnect 运营的节点托管在 AWS Lightsail 和 UCloud VPS。服务端日志保留三天，用于维护和故障排查。XConnect 不向第三方授予用户数据访问权限。如果使用其他节点或 DNS 解析器，由其运营方处理收到的流量或查询。隐私政策：https://xworktech.com/privacy/',
+      'vpnPrivacyDisclosureBody':
+          'XConnect 通过你选择的服务端转发流量，提供网络连接和加速。XConnect 运营的节点托管在 AWS Lightsail 和 UCloud VPS。服务端日志保留三天，用于维护和故障排查。XConnect 不向第三方授予用户数据访问权限。如果使用其他节点或 DNS 解析器，由其运营方处理收到的流量或查询。隐私政策：https://xworktech.com/privacy/',
       'vpnPrivacyDisclosureContinue': '继续连接',
       'usageMonthly': '本月用量 / 额度',
       'usageLoading': '正在加载…',
@@ -726,7 +728,7 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'loginSuccess': '账号已连接',
       'teamDedicated': '团队专属连接',
       'serviceValidity': '服务有效期',
-      'serverAddressHint': 'https://accounts.example.com',
+      'serverAddressHint': 'https://accounts.svc.plus',
       'settings': '设置',
       'logs': '日志',
       'help': '帮助',
