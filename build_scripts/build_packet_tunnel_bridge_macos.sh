@@ -114,9 +114,10 @@ done
 
 cp -f "${TMP_LIB}" "${OUTPUT_LIB}"
 
-if [[ -n "${DWARF_DSYM_FOLDER_PATH:-}" ]] && /usr/bin/otool -l "${OUTPUT_LIB}" | /usr/bin/grep '__debug_info' >/dev/null; then
+if [[ -n "${DWARF_DSYM_FOLDER_PATH:-}" ]]; then
   echo "[xray-bridge] generating dSYM at ${DWARF_DSYM_FOLDER_PATH}/libxray_bridge.dylib.dSYM"
   mkdir -p "${DWARF_DSYM_FOLDER_PATH}"
+  rm -rf "${DWARF_DSYM_FOLDER_PATH}/libxray_bridge.dylib.dSYM"
   dsymutil "${OUTPUT_LIB}" -o "${DWARF_DSYM_FOLDER_PATH}/libxray_bridge.dylib.dSYM"
 fi
 

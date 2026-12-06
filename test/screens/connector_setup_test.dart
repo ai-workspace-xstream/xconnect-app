@@ -113,6 +113,17 @@ void main() {
       );
       expect(find.textContaining('No account needed.'), findsOneWidget);
 
+      final endpoint = find.byType(TextFormField).first;
+      expect(
+        tester.widget<TextFormField>(endpoint).controller?.text,
+        SessionManager.defaultWorkspaceEndpoint,
+      );
+      expect(session.baseUrl.value, isEmpty);
+
+      await tester.ensureVisible(endpoint);
+      await tester.enterText(endpoint, '');
+      await tester.pumpAndSettle();
+
       final connect = find.widgetWithText(ElevatedButton, 'Connect Account');
       await tester.ensureVisible(connect);
       await tester.tap(connect);
@@ -121,7 +132,6 @@ void main() {
       expect(find.text('Enter your account name or email.'), findsOneWidget);
       expect(find.text('Enter your password.'), findsOneWidget);
 
-      final endpoint = find.byType(TextFormField).first;
       await tester.ensureVisible(endpoint);
       await tester.enterText(endpoint, 'https:///api/auth/login');
       await tester.pumpAndSettle();

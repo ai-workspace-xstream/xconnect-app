@@ -1,5 +1,8 @@
 # Unreleased
 
+- Pre-fill `https://accounts.svc.plus` as the editable default workspace endpoint on the Connector sign-in form.
+- Generate dSYM bundles for `libxray_bridge.dylib` and `Pods_Runner.framework` during macOS Release and Profile archives.
+
 - Add a dismissible first-run onboarding guide and contextual setup/diagnostic banners on the Home screen across macOS, iOS, Android, Windows, and Linux, plus a Settings toggle to re-enable the guide and a quick return-to-Home action after connector sync.
 
 - Show the VPN privacy disclosure before the first connection initiated from Home or the tray.

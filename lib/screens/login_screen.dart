@@ -52,10 +52,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _mfaCodeController = TextEditingController();
 
+  String _initialBaseUrl() {
+    final saved = _sessionManager.baseUrl.value.trim();
+    return saved.isNotEmpty ? saved : SessionManager.defaultWorkspaceEndpoint;
+  }
+
   @override
   void initState() {
     super.initState();
-    _baseUrlController.text = _sessionManager.baseUrl.value;
+    _baseUrlController.text = _initialBaseUrl();
     _usernameController.text = _sessionManager.currentUser.value ?? '';
     _sessionManager.status.addListener(_refreshUsage);
     _syncService.syncing.addListener(_onSyncChanged);
@@ -244,7 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _reauthenticate() {
-    _baseUrlController.text = _sessionManager.baseUrl.value;
+    _baseUrlController.text = _initialBaseUrl();
     _usernameController.text = _sessionManager.currentUser.value ?? '';
     _passwordController.clear();
     setState(() {
