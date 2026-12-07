@@ -1,0 +1,70 @@
+name: Build Windows Store MSIX
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "assets/**"
+      - "pubspec.*"
+      - "go_core/**"
+      - "build_scripts/**"
+      - "windows/**"
+      - "libXray"
+      - ".gitmodules"
+      - ".github/actions/**"
+      - ".github/scripts/**"
+      - ".github/workflows/windows-store-msix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-store-msix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.1
+  GO_VERSION: "1.26.4"
+
+jobs:
+  build-store-msix:
+    name: Build Windows Store MSIX (x64)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Set up Flutter SDK
+        uses: ./.github/actions/setup-flutter-sdk
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go_core/go.sum
+
+      - name: Install MinGW-w64
+        shell: pwsh
+        run: pwsh ./.github/scripts/install_mingw_windows.ps1
+
+      - name: Build and validate Windows Store MSIX
+        shell: pwsh
+        run: |
+          ./build_scripts/package_windows_msix.ps1 `
+            -Store `
+            -IdentityName "XWorkTechnologiesLLC.XConnectVPN" `
+            -Publisher "CN=EDD502A5-F6B0-4D7D-928F-27E2789CC99B" `
+            -PublisherDisplayName "XWork Technologies LLC"
+
+      - name: Upload Windows Store MSIX artifact
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
+        with:
+          name: windows-store-msix-x64
+          path: build/windows/x64/msix/xconnect-store-x64-*.msix
+          if-no-files-found: error

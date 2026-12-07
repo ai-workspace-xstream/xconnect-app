@@ -1,6 +1,0 @@
-display_name: XConnect
-publisher_display_name: XConnect Team
-identity_name: XConnectTeam.XConnect
-msix_version: 1.0.0.0
-logo_path: assets/logo.png
-capabilities: internetClient

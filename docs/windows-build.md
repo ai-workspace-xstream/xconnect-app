@@ -87,13 +87,18 @@ CI 发布的 Windows 安装包现在默认是 MSI。在 Windows 环境执行：
 脚本会基于 `build/windows/x64/runner/Release/` 下的 Flutter Release 产物生成 `xconnect-windows.msi`，并自动补齐 `libgo_native_bridge.dll`、VC Runtime 与 `wintun.dll`。
 MSI 使用 WiX 标准 `WixUI_InstallDir` 向导，提供欢迎、许可、安装位置、安装进度与完成页面；命令行 `/quiet` 安装仍由 Windows Installer 支持。
 
-如果你还需要 Microsoft Store 分发包，项目仍然保留 MSIX 打包脚本：
+在配好 Flutter、Go、Git Bash、MinGW-w64、Visual Studio C++ 工具链并初始化 `libXray` 子模块的 Windows x64 构建机上，用 PowerShell 7 创建商店包：
 
 ```powershell
-./build_scripts/package_windows_msix.ps1
+./build_scripts/package_windows_msix.ps1 -Store `
+    -IdentityName '<Package/Identity/Name>' `
+    -Publisher '<Package/Identity/Publisher>' `
+    -PublisherDisplayName '<Package/Properties/PublisherDisplayName>'
 ```
 
-该脚本会根据根目录下的 `msix_config.yaml` 创建 `.msix` 文件。
+三个字段按 Partner Center 的 Product identity 原样填写。脚本构建 Flutter 和 Windows 核心，补齐 Wintun 与 VC Runtime，再验证包内清单和关键运行文件。商店包为未签名的 `build/windows/x64/msix/xconnect-store-x64-*.msix`。
+
+商店包版本由 `X.Y.Z+BUILD` 映射为 `X.Y.BUILD.0`，例如 `1.1.4+20` 对应 `1.1.20.0`。上架前应与 Partner Center 上现有包版本比较。无参数调用生成本地测试包，使用打包工具的测试签名，脚本不会安装测试证书。
 
 ## 配置保存与启动验收
 
