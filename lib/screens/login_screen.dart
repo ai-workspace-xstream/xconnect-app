@@ -64,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController.text = _sessionManager.currentUser.value ?? '';
     _sessionManager.status.addListener(_refreshUsage);
     _syncService.syncing.addListener(_onSyncChanged);
+    GlobalState.usageSummaryEnabled.addListener(_refreshUsage);
     _refreshUsage();
     _usageTimer = Timer.periodic(
       const Duration(minutes: 1),
@@ -76,6 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usageTimer?.cancel();
     _sessionManager.status.removeListener(_refreshUsage);
     _syncService.syncing.removeListener(_onSyncChanged);
+    GlobalState.usageSummaryEnabled.removeListener(_refreshUsage);
     _baseUrlController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -97,8 +99,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _refreshUsage() {
     if (!mounted) return;
+    final shouldLoad =
+        _sessionManager.isLoggedIn && GlobalState.usageSummaryEnabled.value;
     setState(() {
-      _usage = _sessionManager.isLoggedIn ? _loadUsage() : null;
+      _usage = shouldLoad ? _loadUsage() : null;
     });
   }
 
@@ -364,8 +368,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
               // Sync status card
               _buildSyncStatusCard(context),
-              const SizedBox(height: 16),
-              _buildUsageCard(context),
+              ValueListenableBuilder<bool>(
+                valueListenable: GlobalState.usageSummaryEnabled,
+                builder: (context, showUsageSummary, _) {
+                  if (!showUsageSummary) return const SizedBox.shrink();
+                  return Column(
+                    children: [
+                      const SizedBox(height: 16),
+                      _buildUsageCard(context),
+                    ],
+                  );
+                },
+              ),
 
               const SizedBox(height: 24),
 

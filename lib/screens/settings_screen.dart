@@ -1432,6 +1432,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           titleKey: 'repairToolsTitle',
           hintKey: 'repairToolsToggleHint',
         ),
+        toolToggle(
+          notifier: GlobalState.usageSummaryEnabled,
+          icon: Icons.data_usage_outlined,
+          titleKey: 'usageSummaryTitle',
+          hintKey: 'usageSummaryToggleHint',
+        ),
       ],
     );
   }
