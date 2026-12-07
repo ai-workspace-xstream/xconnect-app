@@ -81,7 +81,7 @@ flutter run -d macos
 ## 构建和部署
 - `build_scripts/` - 各平台构建脚本
 - `scripts/` - 辅助脚本（图标生成、清理等）
-- `msix_config.yaml` - Windows MSIX包配置
+- `pubspec.yaml` 的 `msix_config` - Windows MSIX 公共配置
 
 ## 文档和资源
 - `docs/` - 项目文档
