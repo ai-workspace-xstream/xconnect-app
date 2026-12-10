@@ -27,6 +27,21 @@ void main() {
   setUpAll(() => AppLogFile.enabled = false);
 
   group('TunnelDataPlaneProbe', () {
+    test('another overseas host succeeds when the first TCP endpoint fails',
+        () async {
+      final probe = TunnelDataPlaneProbe(
+        readTunnelState: () async => 'connected',
+        settleDelay: Duration.zero,
+        dnsHosts: const ['google.com', 'chatgpt.com'],
+        resolveHost: (host, timeout) async => [
+          _address(host == 'google.com' ? '192.0.2.1' : '192.0.2.2'),
+        ],
+        probeTransport: (host, port, timeout) async {
+          if (host == '192.0.2.1') throw const SocketException('unreachable');
+        },
+      );
+      expect((await probe.run()).outcome, TunnelDataPlaneOutcome.reachable);
+    });
     test('waits out the settle delay before the first attempt', () async {
       final clock = _FakeClock();
       var resolveCalls = 0;
@@ -55,6 +70,7 @@ void main() {
       var resolveCalls = 0;
 
       final probe = TunnelDataPlaneProbe(
+        dnsHosts: const <String>['a.example'],
         readTunnelState: () async => 'connected',
         resolveHost: (host, timeout) async {
           resolveCalls++;
@@ -100,6 +116,29 @@ void main() {
       expect(report.outcome, TunnelDataPlaneOutcome.dnsUnreachable);
       expect(report.isConclusiveFailure, isTrue);
       expect(report.attempts, greaterThan(1));
+    });
+
+    test(
+        'reports transport failure when DNS resolves but every TCP target fails',
+        () async {
+      final clock = _FakeClock();
+      final probe = TunnelDataPlaneProbe(
+        readTunnelState: () async => 'connected',
+        budget: const Duration(seconds: 4),
+        dnsHosts: const <String>['a.example', 'b.example'],
+        resolveHost: (host, timeout) async => <InternetAddress>[
+          _address(host == 'a.example' ? '192.0.2.1' : '192.0.2.2')
+        ],
+        probeTransport: (host, port, timeout) async {
+          throw const SocketException('Connection refused');
+        },
+        sleep: clock.sleep,
+        now: clock.now,
+      );
+
+      final report = await probe.run();
+
+      expect(report.outcome, TunnelDataPlaneOutcome.transportUnreachable);
     });
 
     test('reports transportUnreachable when nothing routes', () async {
@@ -174,6 +213,7 @@ void main() {
       final clock = _FakeClock();
 
       final probe = TunnelDataPlaneProbe(
+        dnsHosts: const <String>['a.example'],
         readTunnelState: () async => 'connected',
         budget: const Duration(seconds: 12),
         // Model a weak link: each call consumes its full timeout before
@@ -231,6 +271,7 @@ void main() {
       var attempts = 0;
 
       final probe = TunnelDataPlaneProbe(
+        dnsHosts: const <String>['a.example'],
         readTunnelState: () async => 'connected',
         budget: const Duration(seconds: 12),
         resolveHost: (host, timeout) async {
@@ -290,6 +331,7 @@ void main() {
       var attempts = 0;
 
       final probe = TunnelDataPlaneProbe(
+        dnsHosts: const <String>['a.example'],
         readTunnelState: () async => 'connected',
         budget: const Duration(seconds: 6),
         retryInterval: const Duration(seconds: 1),

@@ -148,8 +148,10 @@ class TunnelDataPlaneProbe {
 
   static const List<String> defaultDnsHosts = <String>[
     'www.cloudflare.com',
-    'www.apple.com',
     'www.microsoft.com',
+    'google.com',
+    'chatgpt.com',
+    'x.com',
   ];
 
   /// Reached only when DNS is dead, so these must be raw addresses.
@@ -184,6 +186,7 @@ class TunnelDataPlaneProbe {
     String? dnsError;
     String? transportError;
     var sawRoutableTransport = false;
+    var sawDnsResolution = false;
 
     // Wall-clock deadlines are not trustworthy on their own here: iOS suspends
     // the containing app freely, and the user backgrounding the app right
@@ -225,22 +228,19 @@ class TunnelDataPlaneProbe {
 
       attempts++;
       final attemptTimeout = _clamp(_attemptTimeout(attempts), remaining);
-      final host = dnsHosts[(attempts - 1) % dnsHosts.length];
-
       intended += attemptTimeout;
-      List<InternetAddress>? addresses;
-      try {
-        addresses = await resolveHost(host, attemptTimeout);
-        if (addresses.isEmpty) {
-          dnsError = '$host resolved to no addresses';
-          addresses = null;
-        } else {
-          dnsError = null;
-        }
-      } catch (e) {
-        dnsError = '$host: $e';
-        addresses = null;
+      final resolution = await _resolveAny(attemptTimeout);
+      if (resolution.reachable) {
+        return TunnelDataPlaneReport(
+          outcome: TunnelDataPlaneOutcome.reachable,
+          attempts: attempts,
+          elapsed: _now().difference(startedAt),
+        );
       }
+      final addresses = resolution.addresses;
+      if (addresses != null) sawDnsResolution = true;
+      final host = resolution.host;
+      dnsError = resolution.error;
 
       if (addresses != null) {
         final address = addresses.first;
@@ -297,7 +297,7 @@ class TunnelDataPlaneProbe {
     }
 
     return TunnelDataPlaneReport(
-      outcome: sawRoutableTransport
+      outcome: sawRoutableTransport && !sawDnsResolution
           ? TunnelDataPlaneOutcome.dnsUnreachable
           : TunnelDataPlaneOutcome.transportUnreachable,
       attempts: attempts,
@@ -310,6 +310,75 @@ class TunnelDataPlaneProbe {
   Duration _attemptTimeout(int attempt) {
     final scaled = initialAttemptTimeout * attempt;
     return scaled > maxAttemptTimeout ? maxAttemptTimeout : scaled;
+  }
+
+  Future<
+      ({
+        String? host,
+        List<InternetAddress>? addresses,
+        String? error,
+        bool reachable
+      })> _resolveAny(Duration timeout) async {
+    if (dnsHosts.isEmpty) {
+      return (
+        host: null,
+        addresses: null,
+        error: 'No DNS probe hosts',
+        reachable: false
+      );
+    }
+    final result = Completer<
+        ({
+          String? host,
+          List<InternetAddress>? addresses,
+          String? error,
+          bool reachable
+        })>();
+    var remaining = dnsHosts.length;
+    final errors = <String>[];
+    List<InternetAddress>? resolvedAddresses;
+    String? resolvedHost;
+    for (final host in dnsHosts) {
+      Future<void>(() async {
+        try {
+          final addresses = await resolveHost(host, timeout).timeout(timeout);
+          if (addresses.isEmpty) throw StateError('resolved to no addresses');
+          resolvedAddresses ??= addresses;
+          resolvedHost ??= host;
+          await probeTransport(addresses.first.address, 443, timeout)
+              .timeout(timeout);
+          if (!result.isCompleted) {
+            result.complete((
+              host: host,
+              addresses: addresses,
+              error: null,
+              reachable: true
+            ));
+          }
+        } catch (error) {
+          errors.add('$host: $error');
+        } finally {
+          remaining--;
+          if (remaining == 0 && !result.isCompleted) {
+            result.complete((
+              host: resolvedHost,
+              addresses: resolvedAddresses,
+              error: errors.join('; '),
+              reachable: false,
+            ));
+          }
+        }
+      });
+    }
+    return result.future.timeout(
+      timeout,
+      onTimeout: () => (
+        host: resolvedHost,
+        addresses: resolvedAddresses,
+        error: errors.isEmpty ? 'DNS/TCP probe timed out' : errors.join('; '),
+        reachable: false,
+      ),
+    );
   }
 
   /// Exponential backoff, capped, so a long budget means longer waits rather
