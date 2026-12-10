@@ -1,5 +1,7 @@
 # Unreleased
 
+- Probe Cloudflare, Microsoft, Google, ChatGPT, and X TCP 443 endpoints in parallel to avoid single-host connectivity false alarms.
+
 - Build and validate Windows Store MSIX packages with explicit Partner Center identity and the bundled Windows tunnel payload.
 
 - Pre-fill `https://accounts.svc.plus` as the editable default workspace endpoint on the Connector sign-in form.
