@@ -38,6 +38,8 @@ run_case "v${expected_msi_version}" "XConnect ${expected_msi_version}" "stable" 
   env GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v${expected_msi_version}" GITHUB_RUN_ID=311 GITHUB_SHA=abcdef1234567890
 run_case "v1.1-2026.12.1" "XConnect 1.1-2026.12.1" "stable" \
   env GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v1.1-2026.12.1" GITHUB_RUN_ID=314 GITHUB_SHA=abcdef1234567890
+run_case "v${app_version}-${build_number}" "XConnect ${app_version}-${build_number}" "stable" \
+  env GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v${app_version}-${build_number}" GITHUB_RUN_ID=315 GITHUB_SHA=abcdef1234567890
 run_case "release-${expected_msi_version}-312-abcdef1" "XConnect ${expected_msi_version}" "release-branch" \
   env GITHUB_EVENT_NAME=push GITHUB_REF_NAME="release/v${expected_msi_version}" GITHUB_RUN_ID=312 GITHUB_SHA=abcdef1234567890
 run_case "build-313-abcdef1" "build-313-abcdef1" "build" \
