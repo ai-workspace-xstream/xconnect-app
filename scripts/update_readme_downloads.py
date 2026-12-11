@@ -14,6 +14,8 @@ from urllib.parse import quote
 TESTFLIGHT_BETA_URL = "https://testflight.apple.com/join/5gPuRsBr"
 GOOGLE_PLAY_BETA_URL = "https://play.google.com/apps/testing/plus.svc.xconnect"
 MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9mx4zclgfk5h"
+# Linux store channels are reserved until an Ubuntu PPA / OpenBuild project is published.
+LINUX_STORE_RESERVED = "Ubuntu PPA（预留） / OpenBuild（预留）"
 
 START_MARKER = "<!-- SUPPORT_MATRIX:START -->"
 END_MARKER = "<!-- SUPPORT_MATRIX:END -->"
@@ -100,7 +102,7 @@ def build_table(repo: str, tag: str, assets: dict[str, str]) -> str:
         "| 平台 | 架构 | 测试状态 | 下载 | 应用商店 |",
         "|------|------|----------|------|----------|",
         f"| macOS   | arm64 | ✅ 已测试 | {format_links(assets, [('DMG', macos_dmg)])} | [TestFlight 加入公测]({TESTFLIGHT_BETA_URL}) |",
-        f"| Linux   | x64   | ✅ 已测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} | — |",
+        f"| Linux   | x64   | ✅ 已测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} | {LINUX_STORE_RESERVED} |",
         f"| Windows | x64   | ✅ 已测试 | {format_links(assets, [('Portable EXE', windows_portable), ('ZIP', windows_zip), ('MSI', windows_msi)])} | [Microsoft Store]({MICROSOFT_STORE_URL}) |",
         f"| Android | arm64 | ✅ 已测试 | {format_links(assets, [('APK', android_apk)])} | [Google Play 加入公测]({GOOGLE_PLAY_BETA_URL}) |",
         f"| iOS | arm64     | ✅ 已测试 | {format_links(assets, [('IPA', ios_ipa)])} | [TestFlight 加入公测]({TESTFLIGHT_BETA_URL}) |",
