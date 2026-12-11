@@ -10,6 +10,11 @@ from typing import Any
 from urllib.parse import quote
 
 
+# Public beta / app-store entry points shown in the README download table.
+TESTFLIGHT_BETA_URL = "https://testflight.apple.com/join/5gPuRsBr"
+GOOGLE_PLAY_BETA_URL = "https://play.google.com/apps/testing/plus.svc.xconnect"
+MICROSOFT_STORE_URL = "https://apps.microsoft.com/detail/9mx4zclgfk5h"
+
 START_MARKER = "<!-- SUPPORT_MATRIX:START -->"
 END_MARKER = "<!-- SUPPORT_MATRIX:END -->"
 
@@ -92,13 +97,13 @@ def build_table(repo: str, tag: str, assets: dict[str, str]) -> str:
     ios_ipa = find_first(assets, lambda name: name.endswith(".ipa"))
 
     rows = [
-        "| 平台 | 架构 | 测试状态 | 下载 |",
-        "|------|------|----------|------|",
-        f"| macOS   | arm64 | ✅ 已测试 | {format_links(assets, [('DMG', macos_dmg)])} |",
-        f"| Linux   | x64   | ✅ 已测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} |",
-        f"| Windows | x64   | ✅ 已测试 | {format_links(assets, [('Portable EXE', windows_portable), ('ZIP', windows_zip), ('MSI', windows_msi)])} |",
-        f"| Android | arm64 | ✅ 已测试 | {format_links(assets, [('APK', android_apk)])} |",
-        f"| iOS | arm64     | ✅ 已测试 | {format_links(assets, [('IPA', ios_ipa)])} |",
+        "| 平台 | 架构 | 测试状态 | 下载 | 应用商店 |",
+        "|------|------|----------|------|----------|",
+        f"| macOS   | arm64 | ✅ 已测试 | {format_links(assets, [('DMG', macos_dmg)])} | [TestFlight 加入公测]({TESTFLIGHT_BETA_URL}) |",
+        f"| Linux   | x64   | ✅ 已测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} | — |",
+        f"| Windows | x64   | ✅ 已测试 | {format_links(assets, [('Portable EXE', windows_portable), ('ZIP', windows_zip), ('MSI', windows_msi)])} | [Microsoft Store]({MICROSOFT_STORE_URL}) |",
+        f"| Android | arm64 | ✅ 已测试 | {format_links(assets, [('APK', android_apk)])} | [Google Play 加入公测]({GOOGLE_PLAY_BETA_URL}) |",
+        f"| iOS | arm64     | ✅ 已测试 | {format_links(assets, [('IPA', ios_ipa)])} | [TestFlight 加入公测]({TESTFLIGHT_BETA_URL}) |",
         "",
         f"> 自动更新：当前下载链接指向 GitHub Release [`{tag}`](https://github.com/{repo}/releases/tag/{quote(tag)}).",
     ]

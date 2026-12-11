@@ -162,6 +162,19 @@ class BuildReleaseMatrixTests(unittest.TestCase):
             self.assertIn("xconnect.ipa", table)
             self.assertNotIn("xconnect-macos-x64.dmg", table)
 
+            # 4. The download table keeps GitHub links and adds the app-store column.
+            lines = table.splitlines()
+            self.assertEqual(lines[0], "| 平台 | 架构 | 测试状态 | 下载 | 应用商店 |")
+            self.assertEqual(lines[1].count("|"), 6)
+            rows = {line.split("|")[1].strip(): line for line in lines[2:] if line.startswith("|")}
+            self.assertTrue(rows["macOS"].endswith("| [TestFlight 加入公测](https://testflight.apple.com/join/5gPuRsBr) |"))
+            self.assertTrue(rows["Linux"].endswith("| — |"))
+            self.assertTrue(rows["Windows"].endswith("| [Microsoft Store](https://apps.microsoft.com/detail/9mx4zclgfk5h) |"))
+            self.assertTrue(rows["Android"].endswith("| [Google Play 加入公测](https://play.google.com/apps/testing/plus.svc.xconnect) |"))
+            self.assertTrue(rows["iOS"].endswith("| [TestFlight 加入公测](https://testflight.apple.com/join/5gPuRsBr) |"))
+            self.assertIn("/releases/download/latest-999-33947f3/app-release.apk", rows["Android"])
+            self.assertIn("/releases/download/latest-999-33947f3/xconnect.ipa", rows["iOS"])
+
 
 if __name__ == "__main__":
     unittest.main()
