@@ -1,5 +1,7 @@
 # Unreleased
 
+- Preserve REALITY credentials and VLESS Encryption when importing VLESS links, including Vision on supported RAW and encrypted XHTTP connections.
+
 - Probe Cloudflare, Microsoft, Google, ChatGPT, and X TCP 443 endpoints in parallel to avoid single-host connectivity false alarms.
 
 - Build and validate Windows Store MSIX packages with explicit Partner Center identity and the bundled Windows tunnel payload.

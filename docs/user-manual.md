@@ -160,6 +160,7 @@ DoH 则为业务 A 查询加密这一段传输。关闭 DoH 后重连即可恢�
 Windows、macOS、Linux、iOS 和 Android 均采用 Portal 优先的账号注册流程。新用户先在浏览器中的 XConnect Portal 完成注册。Portal 提供的第三方登录或验证步骤也在浏览器中完成。
 
 1. 在「连接器」点「查看自建部署指南」，按 [XConnect Edge Agent](https://github.com/ai-workspace-xstream/xconnect-edge-agent) 的说明部署服务端，再从右上角「+」导入 VLESS 链接。导入无需账号。
+   普通 XHTTP + TLS 链接继续使用应用里的 XHTTP 设置。也可以粘贴 RAW + REALITY + Vision 和启用了 VLESS Encryption 的 XHTTP + TLS + Vision 链接。加密 XHTTP 使用链接给出的传输模式和 ALPN。
 2. 如需注册，点「还没有 XConnect 账号？」，再点「注册 XConnect 账号」在系统浏览器打开 XConnect Portal。看到 Portal 的注册完成页后，返回应用的「连接器」，点「已有账号？」切回连接表单。
 3. 填写工作区服务方提供的 Accounts 端点、账号和密码，再点「连接账号」。端点可以填域名或 HTTP(S) 账号服务地址，例如 `https://accounts.example.com`。
 
