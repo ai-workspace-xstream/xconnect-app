@@ -30,6 +30,8 @@ class VlessUriProfile {
   final String? sni;
   final String? fingerprint;
   final String? flow;
+  final String encryption;
+  final Map<String, String> realitySettings;
   final String? host;
   final String? path;
   final String? mode;
@@ -46,6 +48,8 @@ class VlessUriProfile {
     this.sni,
     this.fingerprint,
     this.flow,
+    this.encryption = 'none',
+    this.realitySettings = const {},
     this.host,
     this.path,
     this.mode,
@@ -453,6 +457,8 @@ class VpnConfig {
     String? sni,
     String? fingerprint = 'chrome',
     String? flow = 'xtls-rprx-vision',
+    String encryption = 'none',
+    Map<String, String> realitySettings = const {},
     String? host,
     String? path,
     String? mode,
@@ -504,6 +510,8 @@ class VpnConfig {
       sni: sni,
       fingerprint: fingerprint,
       flow: flow,
+      encryption: encryption,
+      realitySettings: realitySettings,
       host: host,
       path: path,
       mode: mode,
@@ -611,6 +619,22 @@ class VpnConfig {
     final nameCandidate = _firstNonEmpty(uriName, fallbackNodeName, domain);
     final network = _firstNonEmpty(query['type'], 'tcp').toLowerCase();
     final security = _firstNonEmpty(query['security'], 'tls').toLowerCase();
+    final realitySettings = <String, String>{};
+    if (security == 'reality') {
+      final publicKey = _nullableValue(query['pbk']);
+      if (publicKey == null) {
+        throw const FormatException('REALITY requires a public key (pbk)');
+      }
+      realitySettings['password'] = publicKey;
+      for (final entry in const {
+        'sid': 'shortId',
+        'spx': 'spiderX',
+        'pqv': 'mldsa65Verify',
+      }.entries) {
+        final value = _nullableValue(query[entry.key]);
+        if (value != null) realitySettings[entry.value] = value;
+      }
+    }
     final alpn = (query['alpn'] ?? '')
         .split(',')
         .map((e) => e.trim())
@@ -627,6 +651,8 @@ class VpnConfig {
       sni: _nullableValue(query['sni']),
       fingerprint: _nullableValue(query['fp'] ?? query['fingerprint']),
       flow: _nullableValue(query['flow']),
+      encryption: _firstNonEmpty(query['encryption'], 'none'),
+      realitySettings: Map.unmodifiable(realitySettings),
       host: _nullableValue(query['host']),
       path: _normalizePath(_nullableValue(query['path'])),
       mode: _nullableValue(query['mode']),
@@ -663,6 +689,8 @@ class VpnConfig {
       sni: profile.sni,
       fingerprint: profile.fingerprint,
       flow: profile.flow,
+      encryption: profile.encryption,
+      realitySettings: profile.realitySettings,
       host: profile.host,
       path: profile.path,
       mode: profile.mode,
@@ -691,6 +719,8 @@ class VpnConfig {
         sni: profile.sni,
         fingerprint: profile.fingerprint,
         flow: profile.flow,
+        encryption: profile.encryption,
+        realitySettings: profile.realitySettings,
         host: profile.host,
         path: profile.path,
         mode: profile.mode,
@@ -994,6 +1024,8 @@ class VpnConfig {
     String? sni,
     String? fingerprint = 'chrome',
     String? flow = 'xtls-rprx-vision',
+    String encryption = 'none',
+    Map<String, String> realitySettings = const {},
     String? host,
     String? path,
     String? mode,
@@ -1046,12 +1078,13 @@ class VpnConfig {
           .map((e) => e.trim().toLowerCase())
           .where((e) => e.isNotEmpty)
           .toList();
-      final effectiveTlsAlpn = normalizedNetwork == 'xhttp'
-          ? List<String>.from(XhttpAdvancedConfig.alpn.value)
+      final useLegacyXhttpSettings = normalizedNetwork == 'xhttp' &&
+          !(protocol == 'vless' && _usesVlessEncryption(encryption));
+      final effectiveTlsAlpn = useLegacyXhttpSettings
+          ? XhttpAdvancedConfig.alpn.value
           : requestedAlpn;
-      final effectiveXhttpMode = normalizedNetwork == 'xhttp'
-          ? XhttpAdvancedConfig.mode.value
-          : _nullableValue(mode);
+      final effectiveXhttpMode =
+          useLegacyXhttpSettings ? XhttpAdvancedConfig.mode.value : mode;
 
       proxyOutbound['protocol'] = protocol;
       final settings = Map<String, dynamic>.from(
@@ -1081,14 +1114,14 @@ class VpnConfig {
       users[0] = firstUser;
       firstVnext['users'] = users;
       firstUser['id'] = uuid;
-      firstUser['encryption'] = 'none';
-      final supportsVisionFlow = _supportsVisionFlow(
+      firstUser['encryption'] = _firstNonEmpty(encryption, 'none');
+      final effectiveFlow = _effectiveVisionFlow(
         protocol: protocol,
         network: normalizedNetwork,
         security: normalizedSecurity,
+        encryption: encryption,
+        flow: flow,
       );
-      final effectiveFlow =
-          supportsVisionFlow ? DnsConfig.normalizeVisionFlow(flow) : '';
       if (effectiveFlow.isNotEmpty) {
         firstUser['flow'] = effectiveFlow;
       } else {
@@ -1124,6 +1157,14 @@ class VpnConfig {
         streamSettings.remove('tlsSettings');
       }
 
+      if (normalizedSecurity == 'reality') {
+        streamSettings['realitySettings'] = {
+          ...realitySettings,
+          'serverName': _firstNonEmpty(sni, domain),
+          'fingerprint': _firstNonEmpty(fingerprint, 'chrome'),
+        };
+      }
+
       if (normalizedNetwork == 'xhttp') {
         final xhttpSettings = <String, dynamic>{
           'path': _firstNonEmpty(_normalizePath(path), '/'),
@@ -1147,8 +1188,8 @@ class VpnConfig {
       applySecureDnsConfig(
         jsonObj,
         enableTunnelMode: enableTunnelMode,
-        forceBlockQuic: !(supportsVisionFlow &&
-            effectiveFlow.toLowerCase() == 'xtls-rprx-vision-udp443'),
+        forceBlockQuic:
+            effectiveFlow.toLowerCase() != 'xtls-rprx-vision-udp443',
       );
       // FakeDNS is not part of the control plane. Strip any block an imported
       // template carries, or Xray would answer from a fake pool this app no
@@ -1371,7 +1412,12 @@ class VpnConfig {
       final xhttpSettings = Map<String, dynamic>.from(
         streamSettings['xhttpSettings'] as Map? ?? const {},
       );
-      xhttpSettings['mode'] = mode;
+      final encrypted = _usesVlessEncryption(
+        _firstVlessUser(outbound)?['encryption'] as String?,
+      );
+      // Encrypted routes carry their mode and ALPN in the profile so that
+      // connecting uses the same transport parameters as the imported link.
+      if (!encrypted) xhttpSettings['mode'] = mode;
 
       final extra = Map<String, dynamic>.from(
         xhttpSettings['extra'] as Map? ?? const {},
@@ -1418,8 +1464,9 @@ class VpnConfig {
       xhttpSettings['extra'] = extra;
       streamSettings['xhttpSettings'] = xhttpSettings;
 
-      if ((streamSettings['security'] as String? ?? '').toLowerCase() ==
-          'tls') {
+      if (!encrypted &&
+          (streamSettings['security'] as String? ?? '').toLowerCase() ==
+              'tls') {
         final tlsSettings = Map<String, dynamic>.from(
           streamSettings['tlsSettings'] as Map? ?? const {},
         );
@@ -1531,9 +1578,22 @@ class VpnConfig {
 
     final proxy = outbounds.first as Map;
     final stream = proxy['streamSettings'];
-    if (stream is! Map || stream['security'] != 'tls') return false;
-    final tls = stream['tlsSettings'];
-    if (tls is! Map || tls['allowInsecure'] == true) return false;
+    if (stream is! Map) return false;
+    if (stream['security'] == 'reality') {
+      final reality = stream['realitySettings'];
+      if (reality is! Map ||
+          (stream['network'] != 'tcp' && stream['network'] != 'raw') ||
+          !_hasValue(reality['password'] as String?)) {
+        return false;
+      }
+    } else {
+      final tls = stream['tlsSettings'];
+      if (stream['security'] != 'tls' ||
+          tls is! Map ||
+          tls['allowInsecure'] == true) {
+        return false;
+      }
+    }
 
     final routing = config['routing'];
     if (routing is! Map ||
@@ -1909,69 +1969,89 @@ class VpnConfig {
     return routing;
   }
 
+  static bool _usesVlessEncryption(String? encryption) =>
+      _hasValue(encryption) && encryption!.trim() != 'none';
+
   static bool _supportsVisionFlow({
     required String? protocol,
     required String? network,
     required String? security,
+    required String? encryption,
   }) {
-    return protocol?.trim().toLowerCase() == 'vless' &&
-        network?.trim().toLowerCase() == 'tcp' &&
+    if (protocol?.trim().toLowerCase() != 'vless') return false;
+    final transport = network?.trim().toLowerCase();
+    final transportSecurity = security?.trim().toLowerCase();
+    if (transport == 'tcp' || transport == 'raw') {
+      return transportSecurity == 'tls' || transportSecurity == 'reality';
+    }
+    return transport == 'xhttp' &&
+        transportSecurity == 'tls' &&
+        _usesVlessEncryption(encryption);
+  }
+
+  static String _effectiveVisionFlow({
+    required String? protocol,
+    required String? network,
+    required String? security,
+    required String? encryption,
+    required String? flow,
+  }) {
+    if (!_supportsVisionFlow(
+      protocol: protocol,
+      network: network,
+      security: security,
+      encryption: encryption,
+    )) {
+      return '';
+    }
+    final legacyDefault = network?.trim().toLowerCase() == 'tcp' &&
         security?.trim().toLowerCase() == 'tls';
+    return _hasValue(flow) || legacyDefault
+        ? DnsConfig.normalizeVisionFlow(flow)
+        : '';
+  }
+
+  static Map? _firstVlessUser(Map<String, dynamic> outbound) {
+    if (outbound['protocol'] != 'vless') return null;
+    final settings = outbound['settings'] as Map?;
+    final vnext = settings?['vnext'] as List?;
+    if (vnext == null || vnext.isEmpty) return null;
+    final users = (vnext.first as Map?)?['users'] as List?;
+    if (users == null || users.isEmpty) return null;
+    return users.first as Map?;
   }
 
   static bool proxyOutboundSupportsUdp443(Map<String, dynamic> proxyOutbound) {
-    if (proxyOutbound['protocol'] != 'vless') return false;
     final streamSettings = proxyOutbound['streamSettings'] as Map?;
     if (streamSettings == null) return false;
+    final firstUser = _firstVlessUser(proxyOutbound);
+    if (firstUser == null) return false;
     if (!_supportsVisionFlow(
       protocol: proxyOutbound['protocol'] as String?,
       network: streamSettings['network'] as String?,
       security: streamSettings['security'] as String?,
+      encryption: firstUser['encryption'] as String?,
     )) {
       return false;
     }
-    final settings = proxyOutbound['settings'] as Map?;
-    final vnext = settings?['vnext'] as List?;
-    if (vnext == null || vnext.isEmpty) return false;
-    final firstVnext = vnext.first as Map?;
-    final users = firstVnext?['users'] as List?;
-    if (users == null || users.isEmpty) return false;
-    final firstUser = users.first as Map?;
-    final flow = firstUser?['flow'] as String?;
+    final flow = firstUser['flow'] as String?;
     return flow?.trim().toLowerCase() == 'xtls-rprx-vision-udp443';
   }
 
   static Map<String, dynamic> normalizeProxyOutboundFlow(
     Map<String, dynamic> proxyOutbound,
   ) {
-    if (proxyOutbound['protocol'] != 'vless') return proxyOutbound;
+    final firstUser = _firstVlessUser(proxyOutbound);
+    if (firstUser == null) return proxyOutbound;
     final streamSettings = proxyOutbound['streamSettings'] as Map?;
     if (streamSettings == null) return proxyOutbound;
-    final network = streamSettings['network'] as String?;
-    final security = streamSettings['security'] as String?;
-
-    final settings = proxyOutbound['settings'] as Map?;
-    if (settings == null) return proxyOutbound;
-    final vnext = settings['vnext'] as List?;
-    if (vnext == null || vnext.isEmpty) return proxyOutbound;
-
-    final firstVnext = vnext.first as Map;
-    final users = firstVnext['users'] as List?;
-    if (users == null || users.isEmpty) return proxyOutbound;
-
-    final firstUser = users.first as Map;
-    if (!_supportsVisionFlow(
+    final newFlow = _effectiveVisionFlow(
       protocol: proxyOutbound['protocol'] as String?,
-      network: network,
-      security: security,
-    )) {
-      firstUser.remove('flow');
-      return proxyOutbound;
-    }
-
-    final currentFlow = firstUser['flow'] as String?;
-
-    final newFlow = DnsConfig.normalizeVisionFlow(currentFlow);
+      network: streamSettings['network'] as String?,
+      security: streamSettings['security'] as String?,
+      encryption: firstUser['encryption'] as String?,
+      flow: firstUser['flow'] as String?,
+    );
     if (newFlow.isNotEmpty) {
       firstUser['flow'] = newFlow;
     } else {

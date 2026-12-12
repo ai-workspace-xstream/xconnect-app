@@ -14,6 +14,17 @@ import 'package:xconnect/utils/global_config.dart';
 
 const link = 'vless://11111111-1111-4111-8111-111111111111@edge.example:443'
     '?type=xhttp&security=tls&path=%2Fsecure#custom-connection';
+const testEncryption = 'mlkem768x25519.native.0rtt.test-key-material';
+
+Map<String, dynamic> _normalizeProxy(Map<String, dynamic> config) {
+  final proxy = (config['outbounds'] as List)
+      .cast<Map<String, dynamic>>()
+      .firstWhere((outbound) => outbound['tag'] == 'proxy');
+  return VpnConfig.normalizeProxyOutboundFlow(proxy);
+}
+
+Map _proxyUser(Map<String, dynamic> proxy) =>
+    proxy['settings']['vnext'][0]['users'][0] as Map;
 
 Future<void> submitImport(WidgetTester tester) async {
   final button = find.byType(FilledButton);
@@ -88,6 +99,86 @@ void main() {
     expect(policy.canUse(serviceName: 'xconnect.sync.managed'), isFalse);
     policy.dedicated = true;
     expect(VpnConfig.nodes.single.name, 'custom-connection');
+  });
+
+  test('saves REALITY fields and Vision through tunnel normalization',
+      () async {
+    const publicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const realityLink = 'vless://11111111-1111-4111-8111-111111111111'
+        '@edge.example:443?type=tcp&security=reality&sni=front.example'
+        '&fp=firefox&pbk=$publicKey&sid=0123456789abcdef&spx=%2Fexample'
+        '&pqv=verification-key&flow=xtls-rprx-vision#reality';
+    expect(
+      await VpnConfig.generateFromVlessUri(
+        vlessUri: realityLink,
+        password: '',
+        bundleId: 'plus.svc.xconnect',
+        setMessage: (_) {},
+        logMessage: (_) {},
+      ),
+      isTrue,
+    );
+    await VpnConfig.load();
+    final config = jsonDecode(
+      await File(VpnConfig.nodes.single.configPath).readAsString(),
+    ) as Map<String, dynamic>;
+    final proxy = _normalizeProxy(config);
+    final stream = proxy['streamSettings'] as Map;
+    expect(stream['security'], 'reality');
+    expect(stream['tlsSettings'], isNull);
+    expect(stream['realitySettings'], {
+      'serverName': 'front.example',
+      'fingerprint': 'firefox',
+      'password': publicKey,
+      'shortId': '0123456789abcdef',
+      'spiderX': '/example',
+      'mldsa65Verify': 'verification-key',
+    });
+    expect(_proxyUser(proxy)['encryption'], 'none');
+    expect(_proxyUser(proxy)['flow'], DnsConfig.normalizeVisionFlow(null));
+    expect(VpnConfig.supportsTrafficRouting(config), isTrue);
+  });
+
+  test('keeps encrypted XHTTP parameters when applying runtime settings',
+      () async {
+    const encryptedLink =
+        'vless://11111111-1111-4111-8111-111111111111@edge.example:443'
+        '?type=xhttp&security=tls&host=alt.example&sni=alt.example'
+        '&encryption=$testEncryption&flow=xtls-rprx-vision'
+        '&path=%2Fsplit&mode=auto&alpn=h2#encrypted';
+    expect(
+      await VpnConfig.generateFromVlessUri(
+        vlessUri: encryptedLink,
+        password: '',
+        bundleId: 'plus.svc.xconnect',
+        setMessage: (_) {},
+        logMessage: (_) {},
+      ),
+      isTrue,
+    );
+    final config = jsonDecode(
+      await File(VpnConfig.nodes.single.configPath).readAsString(),
+    ) as Map<String, dynamic>;
+    VpnConfig.applyXhttpAdvancedSettings(config);
+    final proxy = _normalizeProxy(config);
+    final stream = proxy['streamSettings'] as Map;
+    expect(stream['tlsSettings']['serverName'], 'alt.example');
+    expect(stream['tlsSettings']['alpn'], ['h2']);
+    expect(stream['xhttpSettings']['host'], 'alt.example');
+    expect(stream['xhttpSettings']['path'], '/split');
+    expect(stream['xhttpSettings']['mode'], 'auto');
+    expect(_proxyUser(proxy)['encryption'], testEncryption);
+    expect(_proxyUser(proxy)['flow'], DnsConfig.normalizeVisionFlow(null));
+  });
+
+  test('rejects REALITY links missing the public key', () {
+    expect(
+      () => VpnConfig.parseVlessUri(
+        'vless://11111111-1111-4111-8111-111111111111@edge.example:443'
+        '?type=raw&security=reality&sni=front.example#invalid',
+      ),
+      throwsFormatException,
+    );
   });
 
   test('same-prefix and same-name imports own independent durable files',
