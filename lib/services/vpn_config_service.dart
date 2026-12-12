@@ -2078,6 +2078,7 @@ class VpnConfig {
         "settings": {"udp": true},
         "sniffing": {
           "enabled": true,
+          "routeOnly": true,
           "destOverride": ["http", "tls", "quic"],
         },
       });
@@ -2092,6 +2093,7 @@ class VpnConfig {
         "protocol": "http",
         "sniffing": {
           "enabled": true,
+          "routeOnly": true,
           "destOverride": ["http", "tls", "quic"],
         },
       });

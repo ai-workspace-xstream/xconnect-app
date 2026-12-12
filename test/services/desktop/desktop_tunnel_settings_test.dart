@@ -1,8 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xconnect/services/vpn_config_service.dart';
 import 'package:xconnect/utils/global_config.dart';
 
 void main() {
+  test('local proxies keep the requested destination when TLS SNI differs', () {
+    final inbounds = jsonDecode(VpnConfig.generateInboundsConfig(
+      enableTunnelMode: false,
+    )) as List;
+    expect(inbounds.map((i) => i['protocol']), ['socks', 'http']);
+    for (final inbound in inbounds) {
+      expect(inbound['sniffing']['routeOnly'], isTrue);
+      expect(inbound['sniffing']['destOverride'], contains('tls'));
+    }
+  });
+
   group('desktop tunnel inbound settings', () {
     test('Windows supplies interface addresses and selected tunnel DNS', () {
       expect(VpnConfig.tunnelInboundSettingsForOperatingSystem('windows'), {

@@ -226,7 +226,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
       let network = (streamSettings["network"] as? String)?.lowercased()
       let security = (streamSettings["security"] as? String)?.lowercased()
-      let supportsVisionFlow = network == "tcp" && security == "tls"
+      // Match VpnConfig._supportsVisionFlow when reopening saved tunnel profiles.
+      let encryption = (users[0]["encryption"] as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let supportsVisionFlow =
+        ((network == "tcp" || network == "raw") && (security == "tls" || security == "reality"))
+        || (network == "xhttp" && security == "tls" && !encryption.isEmpty && encryption != "none")
       if !supportsVisionFlow && users[0]["flow"] != nil {
         users[0].removeValue(forKey: "flow")
         vnext[0]["users"] = users
