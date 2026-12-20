@@ -470,6 +470,8 @@ class AppLocalizations {
       'tunStatusConnected': 'Connected',
       'tunStatusConnecting': 'Connecting',
       'tunStatusDisconnected': 'Disconnected',
+      'windowsTunnelConnectivityFailed':
+          'The VPN could not carry traffic and was stopped. Check your connection or try another node.',
       'tunStatusDisconnecting': 'Disconnecting',
       'vpnStopUnconfirmed':
           'The connection is still active or its stop could not be confirmed. Try again.',
@@ -1079,6 +1081,7 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'tunStatusConnected': '已连接',
       'tunStatusConnecting': '连接中',
       'tunStatusDisconnected': '已断开',
+      'windowsTunnelConnectivityFailed': '隧道无法转发流量，已断开。请检查网络或切换节点后重试。',
       'tunStatusDisconnecting': '断开中',
       'vpnStopUnconfirmed': '连接仍在运行，或暂时无法确认已断开。请重试。',
       'tunStatusInvalid': '无效配置',

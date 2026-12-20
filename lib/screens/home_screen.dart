@@ -773,9 +773,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
         GlobalState.activeNodeName.value = '';
         _syncConnectedMeta();
-        _showMessage(msg.endsWith('traffic_routing_unsupported_profile')
-            ? context.l10n.get('trafficModeUnsupportedProfile')
-            : msg);
+        final message = switch (msg) {
+          '启动失败: traffic_routing_unsupported_profile' => context.l10n.get(
+              'trafficModeUnsupportedProfile',
+            ),
+          '启动失败: windows_tunnel_connectivity_failed' => context.l10n.get(
+              'windowsTunnelConnectivityFailed',
+            ),
+          _ => msg,
+        };
+        _showMessage(message);
         if (useTunMode) {
           await _maybeShowPacketTunnelPermissionGuide(msg);
         }
@@ -820,7 +827,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // background. The probe takes seconds to settle, so it must not hold
         // the toggle disabled; it aborts on its own if the user disconnects.
         addAppLog('[tunnel] $msg');
-        unawaited(_verifyTunnelDataPlane());
+        if (!Platform.isWindows) unawaited(_verifyTunnelDataPlane());
       }
     } finally {
       if (mounted) {

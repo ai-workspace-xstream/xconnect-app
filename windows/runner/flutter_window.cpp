@@ -2,7 +2,13 @@
 
 #include <windows.h>
 
+#include <cstring>
 #include <optional>
+#include <string_view>
+#include <system_error>
+#include <thread>
+
+#include <flutter/method_result_functions.h>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
@@ -37,6 +43,38 @@ std::optional<std::string> FindStringValue(const flutter::EncodableMap& map,
     return *value;
   }
   return std::nullopt;
+}
+// Used if Flutter cannot acknowledge the close request. The bridge is loaded
+// from the application directory and remains loaded for its Go runtime.
+bool StopCoreFromRunner() {
+  HMODULE bridge = GetModuleHandleW(L"libgo_native_bridge.dll");
+  if (!bridge) {
+    bridge = LoadLibraryExW(L"libgo_native_bridge.dll", nullptr,
+                            LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
+                                LOAD_LIBRARY_SEARCH_SYSTEM32);
+  }
+  if (!bridge) {
+    return false;
+  }
+  using StopXray = char* (*)();
+  using FreeCString = void (*)(char*);
+  const FARPROC stop_symbol = GetProcAddress(bridge, "StopXray");
+  const FARPROC free_symbol = GetProcAddress(bridge, "FreeCString");
+  if (!stop_symbol || !free_symbol) {
+    return false;
+  }
+  StopXray stop = nullptr;
+  FreeCString free_string = nullptr;
+  static_assert(sizeof(stop) == sizeof(stop_symbol));
+  static_assert(sizeof(free_string) == sizeof(free_symbol));
+  std::memcpy(&stop, &stop_symbol, sizeof(stop));
+  std::memcpy(&free_string, &free_symbol, sizeof(free_string));
+  char* response = stop();
+  const bool stopped = response && std::string_view(response) == "success";
+  if (response) {
+    free_string(response);
+  }
+  return stopped;
 }
 }  // namespace
 
@@ -88,10 +126,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  if (flutter_controller_) {
-    flutter_controller_ = nullptr;
-  }
   native_channel_.reset();
+  flutter_controller_.reset();
 
   Shell_NotifyIcon(NIM_DELETE, &nid_);
 
@@ -101,7 +137,7 @@ void FlutterWindow::OnDestroy() {
 void FlutterWindow::RegisterNativeChannel() {
   native_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          flutter_controller_->engine()->messenger(), "com.xconnect/native",
+          flutter_controller_->engine()->messenger(), "plus.svc.xconnect/native",
           &flutter::StandardMethodCodec::GetInstance());
   native_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -236,6 +272,41 @@ void FlutterWindow::InvokeFlutterMenuAction(
                                     flutter::EncodableValue(arguments)));
 }
 
+void FlutterWindow::RequestQuit(HWND hwnd) {
+  if (quit_pending_) {
+    return;
+  }
+  quit_pending_ = true;
+  if (!native_channel_) {
+    StopCoreForQuit(hwnd);
+    return;
+  }
+  native_channel_->InvokeMethod(
+      "prepareWindowsQuit", nullptr,
+      std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
+          [hwnd](const flutter::EncodableValue* value) {
+            const auto* stopped = value ? std::get_if<bool>(value) : nullptr;
+            if (stopped) {
+              PostMessage(hwnd, kQuitResultMessage, *stopped, 0);
+            } else {
+              StopCoreForQuit(hwnd);
+            }
+          },
+          [hwnd](const std::string&, const std::string&,
+                 const flutter::EncodableValue*) { StopCoreForQuit(hwnd); },
+          [hwnd]() { StopCoreForQuit(hwnd); }));
+}
+
+void FlutterWindow::StopCoreForQuit(HWND hwnd) {
+  try {
+    std::thread([hwnd]() {
+      PostMessage(hwnd, kQuitResultMessage, StopCoreFromRunner(), 0);
+    }).detach();
+  } catch (const std::system_error&) {
+    PostMessage(hwnd, kQuitResultMessage, FALSE, 0);
+  }
+}
+
 void FlutterWindow::ShowTrayContextMenu() {
   HMENU menu = CreatePopupMenu();
   HMENU mode_menu = CreatePopupMenu();
@@ -335,13 +406,7 @@ void FlutterWindow::ShowTrayContextMenu() {
       InvokeFlutterMenuAction("showMainWindow");
       break;
     case kMenuIdQuit:
-      if (tray_menu_state_.connected) {
-        quit_after_stop_ = true;
-        InvokeFlutterMenuAction("stopAcceleration", payload);
-        SetTimer(GetHandle(), kQuitTimerId, 1000, nullptr);
-      } else {
-        PostMessage(GetHandle(), WM_CLOSE, 0, 0);
-      }
+      RequestQuit(GetHandle());
       break;
     default:
       break;
@@ -352,6 +417,24 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE) {
+    RequestQuit(hwnd);
+    return 0;
+  }
+  if (message == kQuitResultMessage) {
+    quit_pending_ = false;
+    if (wparam) {
+      DestroyWindow(hwnd);
+    } else {
+      ShowMainWindow();
+      const wchar_t* text = tray_menu_state_.language_code == "zh"
+          ? L"无法确认已断开连接。请重试。"
+          : L"Could not confirm disconnection. Please try again.";
+      MessageBoxW(hwnd, text, L"XConnect", MB_OK | MB_ICONWARNING);
+    }
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
@@ -374,14 +457,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_SIZE:
       if (wparam == SIZE_MINIMIZED) {
         ShowWindow(hwnd, SW_HIDE);
-        return 0;
-      }
-      break;
-    case WM_TIMER:
-      if (wparam == kQuitTimerId && quit_after_stop_) {
-        KillTimer(hwnd, kQuitTimerId);
-        quit_after_stop_ = false;
-        PostMessage(hwnd, WM_CLOSE, 0, 0);
         return 0;
       }
       break;

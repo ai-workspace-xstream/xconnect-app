@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix Windows TUN startup DNS loops and ensure the tunnel releases its routes and DNS when disconnecting, closing the window, quitting from the tray, or when the app exits unexpectedly.
+
 - Refresh workspace sync automatically when returning to XConnect, clear stale quota-exhausted or paused notices after subscription recovery, and surface unlimited or active network access status from the server (1.1.5+28).
 
 - Align version and build-number propagation across macOS, iOS, Android, Windows (MSI/MSIX), and Linux (DEB/RPM) packages from `pubspec.yaml` (1.1.5+28).
