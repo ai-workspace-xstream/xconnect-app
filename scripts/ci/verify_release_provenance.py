@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 import plistlib
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -142,7 +143,18 @@ def compare_bundle_manifests(
 
 
 WINDOWS_MSIX_VCLIBS_DLLS: frozenset[str] = frozenset(
-    {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
+    {
+        "msvcp140.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "concrt140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll",
+        "msvcp140_codecvt_ids.dll",
+        "vccorlib140.dll",
+        "vcruntime140_threads.dll",
+    }
 )
 
 
@@ -241,6 +253,16 @@ def _compare_packaged_files_against_bundle(
                 f"unregistered_extra_file: '{rel}' present in packaged artifact but not in upstream bundle "
                 f"or allowedDiffs ({', '.join(allowed_diffs) or 'none'})"
             )
+        elif (
+            allow_msix_vclibs_refresh
+            and rel in WINDOWS_MSIX_VCLIBS_DLLS
+            and packaged_raw_map is not None
+        ):
+            raw_dll = packaged_raw_map.get(rel, b"")
+            if not raw_dll or not raw_dll.startswith(b"MZ"):
+                errors.append(
+                    f"invalid_msix_vclibs_dll: companion VC++ DLL '{rel}' is empty or lacks PE/MZ header"
+                )
 
     return errors
 
@@ -250,7 +272,7 @@ def _read_zip_contents(zip_path: Path) -> tuple[dict[str, bytes], dict[str, tupl
     digest_map: dict[str, tuple[int, str]] = {}
     with zipfile.ZipFile(zip_path, "r") as zf:
         for info in zf.infolist():
-            if info.is_dir():
+            if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
                 continue
             rel = normalize_rel_path(info.filename)
             if not rel:
@@ -481,7 +503,7 @@ def _extract_embedded_zip_from_pe(blob: bytes) -> dict[str, tuple[int, str]] | N
             with zipfile.ZipFile(io.BytesIO(blob[zip_start:zip_end]), "r") as zf:
                 files: dict[str, tuple[int, str]] = {}
                 for info in zf.infolist():
-                    if info.is_dir():
+                    if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
                         continue
                     rel = normalize_rel_path(info.filename)
                     if not rel:

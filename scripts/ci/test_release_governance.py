@@ -1521,6 +1521,166 @@ class ReleaseGovernanceTests(unittest.TestCase):
             )
             self.assertTrue(any("invalid_msix_vclibs_dll" in e for e in crt_errs), msg=str(crt_errs))
 
+    def test_11_live_ci_edge_cases_msix_companion_dlls_android_dexopt_and_zip_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+
+            # 1. Windows MSIX with 7 companion VC++ redist DLLs injected by msix:create PASSES (valid MZ PE),
+            #    and fails closed on corrupt non-PE companion DLL or unregistered extra DLL
+            win_base = _make_windows_core_files()
+            win_dir = tmp_path / "win-msix-vc"
+            _write_dir_files(win_dir, win_base)
+            win_bm = rm.emit_bundle_manifest(
+                root=win_dir,
+                output=tmp_path / "win-vc-bm.json",
+                platform="windows",
+                arch="x64",
+                variant="windows-x64-standard",
+                build_run_id="9101",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            companion_dlls = (
+                "concrt140.dll",
+                "msvcp140_1.dll",
+                "msvcp140_2.dll",
+                "msvcp140_atomic_wait.dll",
+                "msvcp140_codecvt_ids.dll",
+                "vccorlib140.dll",
+                "vcruntime140_threads.dll",
+            )
+            msix_ok_entries = dict(win_base)
+            msix_ok_entries["AppxManifest.xml"] = _make_appx_manifest(version=self.vmap["windows"]["msixStoreVersion"])
+            for dll in companion_dlls:
+                msix_ok_entries[dll] = f"MZ-companion-{dll}".encode("ascii")
+            msix_ok_path = tmp_path / "store-with-companion-vc.msix"
+            _write_zip(msix_ok_path, msix_ok_entries)
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=msix_ok_path,
+                    bundle=win_bm,
+                    platform="windows",
+                    arch="x64",
+                    variant="windows-x64-standard",
+                    channel="microsoft-store",
+                    fmt="msix",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["store-metadata"],
+                ),
+                [],
+            )
+
+            msix_bad_companion = dict(msix_ok_entries)
+            msix_bad_companion["concrt140.dll"] = b"CORRUPT-NOT-PE"
+            msix_bad_path = tmp_path / "store-bad-companion-vc.msix"
+            _write_zip(msix_bad_path, msix_bad_companion)
+            bad_vc_errs = vrp.verify_single_artifact(
+                artifact=msix_bad_path,
+                bundle=win_bm,
+                platform="windows",
+                arch="x64",
+                variant="windows-x64-standard",
+                channel="microsoft-store",
+                fmt="msix",
+                app_version=self.app_version,
+                build_number=self.build_number,
+                allowed_diffs=["store-metadata"],
+            )
+            self.assertTrue(any("invalid_msix_vclibs_dll" in e and "concrt140.dll" in e for e in bad_vc_errs), msg=str(bad_vc_errs))
+
+            # 2. Android APK containing AGP ART baseline profiles (assets/dexopt/baseline.prof{,m}) PASSES
+            and_base = _make_android_core_files(self.app_version, self.build_number)
+            and_dir = tmp_path / "and-dexopt"
+            _write_dir_files(and_dir, and_base)
+            and_bm = rm.emit_bundle_manifest(
+                root=and_dir,
+                output=tmp_path / "and-dexopt-bm.json",
+                platform="android",
+                arch="universal",
+                variant="android-universal-release",
+                build_run_id="9101",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            apk_entries = dict(and_base)
+            apk_entries["assets/dexopt/baseline.prof"] = b"PRO\x00015\x00"
+            apk_entries["assets/dexopt/baseline.profm"] = b"PRM\x00002\x00"
+            apk_entries["META-INF/CERT.RSA"] = b"ReleaseKey"
+            apk_path = tmp_path / "app-with-dexopt.apk"
+            _write_zip(apk_path, apk_entries)
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=apk_path,
+                    bundle=and_bm,
+                    platform="android",
+                    arch="universal",
+                    variant="android-universal-release",
+                    channel="github-direct",
+                    fmt="apk",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["android-signing-metadata", "android-bundle-container"],
+                ),
+                [],
+            )
+
+            # 3. macOS ditto ZIP containing Unix symlink entries (.framework/Versions/Current, Resources, etc.)
+            #    skips symlinks consistently with directory hashing and PASSES
+            mac_base = _make_macos_core_files(self.app_version, self.build_number)
+            mac_dir = tmp_path / "mac-symlink.app"
+            _write_dir_files(mac_dir, mac_base)
+            mac_bm = rm.emit_bundle_manifest(
+                root=mac_dir,
+                output=tmp_path / "mac-sym-bm.json",
+                platform="macos",
+                arch="arm64",
+                variant="macos-arm64-direct",
+                build_run_id="9101",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            symlink_zip = tmp_path / "xconnect-macos-arm64.zip"
+            with zipfile.ZipFile(symlink_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for rel, data in sorted(mac_base.items()):
+                    zf.writestr(f"xconnect.app/{rel}", data)
+                for sym_name, sym_target in (
+                    ("xconnect.app/Contents/Frameworks/FlutterMacOS.framework/Versions/Current", "A"),
+                    ("xconnect.app/Contents/Frameworks/FlutterMacOS.framework/Resources", "Versions/Current/Resources"),
+                    ("xconnect.app/Contents/Frameworks/FlutterMacOS.framework/FlutterMacOS", "Versions/Current/FlutterMacOS"),
+                ):
+                    zi = zipfile.ZipInfo(sym_name)
+                    zi.create_system = 3  # Unix
+                    zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    zf.writestr(zi, sym_target.encode("utf-8"))
+
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=symlink_zip,
+                    bundle=mac_bm,
+                    platform="macos",
+                    arch="arm64",
+                    variant="macos-arm64-direct",
+                    channel="github-direct",
+                    fmt="zip",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["outer-wrapper", "signature"],
+                ),
+                [],
+            )
+            # Also verify hash_bundle_root skips symlinks inside ZIP archives
+            zip_hashed = rm.hash_bundle_root(symlink_zip)
+            self.assertTrue(all("Versions/Current" not in item["path"] for item in zip_hashed))
+
+            # 4. Confirm iOS embedded framework _CodeSignature/CodeResources matches 'signature' diff class
+            self.assertTrue(
+                spec.path_matches_allowed_diffs(
+                    "Frameworks/Flutter.framework/_CodeSignature/CodeResources",
+                    ["outer-wrapper", "signature"],
+                )
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

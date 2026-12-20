@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import platform as py_platform
 import re
+import stat
 import subprocess
 import sys
 from typing import Any
@@ -203,7 +204,7 @@ def hash_bundle_root(root: Path, exclude_globs: list[str] | None = None) -> list
     elif root.is_file() and zipfile.is_zipfile(root):
         with zipfile.ZipFile(root, "r") as zf:
             for info in sorted(zf.infolist(), key=lambda i: i.filename):
-                if info.is_dir():
+                if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16):
                     continue
                 rel = normalize_rel_path(info.filename)
                 if not rel or _matches_any_glob(rel, excludes):
