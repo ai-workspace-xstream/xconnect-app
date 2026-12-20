@@ -1,4 +1,13 @@
-name: Build Windows Store MSIX
+name: Validate Windows Store MSIX
+
+# PR & manual validation-only workflow for Windows Store MSIX packaging.
+# Formal release Store MSIX artifacts are ALWAYS packaged inside
+# `.github/workflows/build-and-release.yml` (build-windows-x64) from the SAME
+# immutable Windows runtime bundle shared with ZIP, Portable EXE, and MSI, and
+# locked into the single canonical `release-manifest.json`.
+# This workflow uses the identical two-stage immutable runtime bundle contract
+# (`prepare_windows_runtime.ps1` -> `package_windows_msix.ps1 -RuntimeBundleDir`)
+# and NEVER publishes to GitHub Releases or mirrors.
 
 on:
   pull_request:
@@ -12,10 +21,17 @@ on:
       - "windows/**"
       - "libXray"
       - ".gitmodules"
+      - "scripts/ci/**"
       - ".github/actions/**"
       - ".github/scripts/**"
       - ".github/workflows/windows-store-msix.yml"
   workflow_dispatch:
+    inputs:
+      release_ref:
+        description: "Validation ref (branch, tag, or commit SHA); never publishes a release"
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -27,16 +43,21 @@ concurrency:
 env:
   FLUTTER_VERSION: 3.50.1
   GO_VERSION: "1.27.3"
+  WINDOWS_STORE_IDENTITY_NAME: XWorkTechnologiesLLC.XConnectVPN
+  WINDOWS_STORE_PUBLISHER: "CN=EDD502A5-F6B0-4D7D-928F-27E2789CC99B"
+  WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: "XWork Technologies LLC"
 
 jobs:
-  build-store-msix:
-    name: Build Windows Store MSIX (x64)
+  validate-store-msix:
+    name: Validate Windows Store MSIX (x64)
     runs-on: windows-2022
     steps:
       - name: Checkout source
-        uses: actions/checkout@v5
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ inputs.release_ref || github.ref }}
           submodules: recursive
+          fetch-depth: 0
 
       - name: Set up Flutter SDK
         uses: ./.github/actions/setup-flutter-sdk
@@ -44,27 +65,64 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32 # v5.0.2
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: go_core/go.sum
+
+      - name: Check Go toolchain
+        shell: bash
+        run: bash ./.github/scripts/check_go_version.sh
 
       - name: Install MinGW-w64
         shell: pwsh
         run: pwsh ./.github/scripts/install_mingw_windows.ps1
 
-      - name: Build and validate Windows Store MSIX
+      - name: Guard Windows packaging and MSI version rules
+        shell: bash
+        run: bash ./scripts/ci/check_windows_msi_script.sh
+
+      - name: Verify Windows MSI upgrade versions
         shell: pwsh
+        run: ./scripts/ci/check_windows_msi_version.ps1
+
+      - name: Compile and freeze immutable Windows runtime bundle
+        shell: pwsh
+        env:
+          BUILD_RUN_ID: ${{ github.run_id }}
+          GIT_REF: ${{ inputs.release_ref || github.ref }}
+        run: |
+          $commitSha = (git rev-parse HEAD).Trim()
+          ./build_scripts/prepare_windows_runtime.ps1 `
+            -RuntimeBundleDir "build/windows/x64/runtime-bundle/windows-x64-standard" `
+            -PayloadManifestPath "build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json" `
+            -Arch "x64" `
+            -Variant "windows-x64-standard" `
+            -BuildRunId "$env:BUILD_RUN_ID" `
+            -GitCommitSha "$commitSha" `
+            -GitRef "$env:GIT_REF"
+
+      - name: Package and verify Windows Store MSIX from immutable runtime bundle
+        shell: pwsh
+        env:
+          IDENTITY_NAME: ${{ env.WINDOWS_STORE_IDENTITY_NAME }}
+          PUBLISHER: ${{ env.WINDOWS_STORE_PUBLISHER }}
+          PUBLISHER_DISPLAY_NAME: ${{ env.WINDOWS_STORE_PUBLISHER_DISPLAY_NAME }}
         run: |
           ./build_scripts/package_windows_msix.ps1 `
             -Store `
-            -IdentityName "XWorkTechnologiesLLC.XConnectVPN" `
-            -Publisher "CN=EDD502A5-F6B0-4D7D-928F-27E2789CC99B" `
-            -PublisherDisplayName "XWork Technologies LLC"
+            -IdentityName "$env:IDENTITY_NAME" `
+            -Publisher "$env:PUBLISHER" `
+            -PublisherDisplayName "$env:PUBLISHER_DISPLAY_NAME" `
+            -RuntimeBundleDir "build/windows/x64/runtime-bundle/windows-x64-standard" `
+            -PayloadManifestPath "build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json"
 
-      - name: Upload Windows Store MSIX artifact
+      - name: Upload Windows Store MSIX validation artifact
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
         with:
-          name: windows-store-msix-x64
-          path: build/windows/x64/msix/xconnect-store-x64-*.msix
+          name: windows-store-msix-x64-validation
+          path: |
+            build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
+            build/windows/x64/msix/xconnect-store-x64-*.msix
+            build/windows/x64/msix/xconnect-store-x64-*.msix.provenance.json
           if-no-files-found: error

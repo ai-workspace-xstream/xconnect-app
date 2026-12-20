@@ -85,3 +85,31 @@ polkit 验证桌面隧道运行条件；连接状态只有在 `xconnect-tun0` �
 `/usr/libexec/xconnect/xconnect-net-helper`、polkit policy，并为主程序授予最小
 网络 capability。ZIP 与 AppImage 是便携构建，只支持不需要系统 capability
 的功能；它们不会修改宿主系统或静默安装特权组件。
+
+## 单次编译与多格式共享打包
+
+Linux x64（CI 基线 `ubuntu-22.04`，glibc 版本自动写入 `payload-manifest-*.json`）遵循单次编译共享打包流程（详见 [五平台统一构建与发布治理矩阵](release-unification-matrix.md)）：
+
+```bash
+# 1. 编译一次并冻结不可变运行目录（自动剔除外部归档污染，记录 OS/glibc 基线）
+bash ./build_scripts/prepare_linux_runtime.sh \
+  --arch x64 \
+  --variant linux-x64-glibc-ubuntu2204
+
+# 2. 基于同一不可变运行目录生成 ZIP、TAR.GZ 与含完整 data/ 的 AppImage
+bash ./build_scripts/package_linux_bundle.sh \
+  --arch x64 \
+  --runtime-bundle-dir build/linux/x64/release/runtime-bundle/linux-x64-glibc-ubuntu2204 \
+  --payload-manifest build/linux/x64/release/payload-manifest-linux-x64-linux-x64-glibc-ubuntu2204.json \
+  --formats zip,tar.gz,appimage
+
+# 3. 基于同一不可变运行目录生成 DEB 与 RPM（统一使用 nfpm v2.43.3）
+bash ./build_scripts/package_linux_native_packages.sh \
+  --arch x64 \
+  --runtime-bundle-dir build/linux/x64/release/runtime-bundle/linux-x64-glibc-ubuntu2204 \
+  --payload-manifest build/linux/x64/release/payload-manifest-linux-x64-linux-x64-glibc-ubuntu2204.json \
+  --format both
+```
+
+- 归档产物输出至 `build/linux/x64/release/archives/`（不再写回 `bundle/`），避免 `.tar.gz`/`.zip` 被误打入 `.deb`/`.rpm`。
+- `build_scripts/package_linux_deb.sh` 与 `build_scripts/package_linux_rpm.sh` 已统一委托至 `package_linux_native_packages.sh`，消除本地与 CI 打包差异。

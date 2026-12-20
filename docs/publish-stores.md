@@ -63,10 +63,10 @@
    - `MS_STORE_CLIENT_ID`：注册应用的 Client ID。
    - `MS_STORE_CLIENT_SECRET`：创建的 Client Secret。
 
-完成凭证配置后，如需发布到 Microsoft Store，请确保构建流程额外生成 `.msix` 包（见 `windows-build.md` 第 6 步），
-工作流会自动上传该文件到 Microsoft Store。
+完成凭证配置后，如需发布到 Microsoft Store，请从 `.github/workflows/build-and-release.yml`（`build-windows-x64`）获取与 ZIP / Portable EXE / MSI 同源打包并锁定在 `release-manifest.json` 中的未签名 `.msix` 包（见 `windows-build.md` 第 6 步与 [五平台统一构建与发布治理矩阵](release-unification-matrix.md)），禁止为商店上传重新编译独立源码。
 
-配置完成后，publish-stores 工作即会使用这些凭证自动上传构建产物，并在部署后输出对应的测试链接。
+- **Apple TestFlight -> App Store**：通过 `scripts/release-testflight.sh` 单次构建 `.xcarchive` 并上传一次构建（先完成 `build_scripts/verify_ios_release.sh` 对主 App 与 `PacketTunnel.appex` 版本/签名/entitlements 的核验）；TestFlight 验收通过后必须在 App Store Connect 直接晋级同一已上传构建，禁止为正式上架重新编译。
+- **Google Play**：上传由 `android-universal-release` 变体单次构建并经 `build_scripts/verify_android_release.sh` 核验的 `app-release.aab`，先在内部测试轨验证 Play App Signing 实际下发包，再晋级封闭测试与正式轨道；禁止将本地 `bundletool` 测试 APK 视作 Play 实际下发包。
 
 ## 🔐 GitHub Secrets 配置建议
 
