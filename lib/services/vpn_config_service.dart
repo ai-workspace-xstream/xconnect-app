@@ -1742,12 +1742,14 @@ class VpnConfig {
       (value) => value is Map && value['tag'] == BusinessDnsPolicy.outboundTag,
     );
     bool isManaged(Object? value) {
-      if (value is! Map ||
-          value['protocol'] != 'dns' ||
-          value['proxySettings'] is! Map ||
-          (value['proxySettings'] as Map)['tag'] != 'proxy') {
-        return false;
-      }
+      if (value is! Map || value['protocol'] != 'dns') return false;
+      final stream = value['streamSettings'];
+      final sockopt = stream is Map ? stream['sockopt'] : null;
+      final legacy = value['proxySettings'];
+      final proxyTag = sockopt is Map
+          ? sockopt['dialerProxy']
+          : (legacy is Map ? legacy['tag'] : null);
+      if (proxyTag != 'proxy') return false;
       final settings = value['settings'];
       if (settings is! Map || settings['rules'] is! List) return false;
       final rules = settings['rules'] as List;

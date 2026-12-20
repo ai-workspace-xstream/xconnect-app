@@ -99,7 +99,10 @@ void main() {
     final outbound = _outbounds(config).singleWhere(
       (value) => value['tag'] == BusinessDnsPolicy.outboundTag,
     ) as Map;
-    expect(outbound['proxySettings'], {'tag': 'proxy'});
+    expect(outbound['streamSettings'], {
+      'sockopt': {'dialerProxy': 'proxy'}
+    });
+    expect(outbound, isNot(contains('proxySettings')));
     final rules = (outbound['settings'] as Map)['rules'] as List;
     expect(rules.first['action'], 'direct');
     expect(
@@ -276,12 +279,29 @@ void main() {
     expect(exceptions, isNot(contains('full:203.0.113.10')));
   });
 
+  test('migrates the old managed DNS outbound on reconnect', () {
+    final config = _config();
+    VpnConfig.applySecureDnsConfig(config, enableTunnelMode: true);
+    final current = jsonEncode(config);
+    final outbound = _outbounds(config).singleWhere(
+      (value) => value['tag'] == BusinessDnsPolicy.outboundTag,
+    ) as Map;
+    outbound.remove('streamSettings');
+    outbound['proxySettings'] = {'tag': 'proxy'};
+
+    VpnConfig.applySecureDnsConfig(config, enableTunnelMode: true);
+
+    expect(jsonEncode(config), current);
+  });
+
   test('an existing custom outbound with the reserved tag is retained', () {
     final config = _config();
     final custom = <String, dynamic>{
       'tag': BusinessDnsPolicy.outboundTag,
       'protocol': 'dns',
-      'proxySettings': {'tag': 'proxy'},
+      'streamSettings': {
+        'sockopt': {'dialerProxy': 'proxy'},
+      },
       'settings': {
         'rules': [
           {'action': 'return', 'rCode': 5}
