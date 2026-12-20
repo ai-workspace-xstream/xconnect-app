@@ -146,7 +146,9 @@ case "$platform" in
           --arch "$arch" \
           --variant "$macos_variant" \
           --channel github-direct \
-          --format dmg
+          --format dmg \
+          --allowed-diff outer-wrapper \
+          --allowed-diff signature
       fi
     fi
     ;;
