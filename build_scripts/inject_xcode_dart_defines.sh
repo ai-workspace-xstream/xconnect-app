@@ -15,9 +15,10 @@ _xconnect_inject_dart_defines() {
     resolved_build_id="$(git -C "$repo_root" rev-parse --short=7 HEAD 2>/dev/null || true)"
   fi
 
-  local resolved_build_date="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
+  local resolved_build_date="${BUILD_DATE:-$(date -u '+%Y-%m-%d')}"
   local resolved_branch="${BRANCH:-${BRANCH_NAME:-$(git -C "$repo_root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}}"
   local resolved_account_deletion="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
+  local explicit_apple_iap="${XCONNECT_APPLE_IAP_ENABLED:-}"
   local has_account_deletion=0
 
   local -a entries=()
@@ -35,6 +36,13 @@ _xconnect_inject_dart_defines() {
       if [[ -n "$resolved_build_id" ]]; then
         case "$decoded" in
           BUILD_ID=*|BUILD_DATE=*|BRANCH_NAME=*)
+            continue
+            ;;
+        esac
+      fi
+      if [[ -n "$explicit_apple_iap" ]]; then
+        case "$decoded" in
+          XCONNECT_APPLE_IAP_ENABLED=*)
             continue
             ;;
         esac
@@ -61,6 +69,10 @@ _xconnect_inject_dart_defines() {
 
   if [[ "$has_account_deletion" -eq 0 ]]; then
     entries+=("$(printf '%s' "XCONNECT_ACCOUNT_DELETION_ENABLED=${resolved_account_deletion}" | base64 | tr -d '\r\n')")
+  fi
+
+  if [[ -n "$explicit_apple_iap" ]]; then
+    entries+=("$(printf '%s' "XCONNECT_APPLE_IAP_ENABLED=${explicit_apple_iap}" | base64 | tr -d '\r\n')")
   fi
 
   local joined=""
