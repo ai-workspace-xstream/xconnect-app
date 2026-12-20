@@ -50,7 +50,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.50.1
-  GO_VERSION: "1.26.4"
+  GO_VERSION: "1.27.3"
   XCONNECT_APPLE_TEAM_ID: N3G9T67W78
   XCONNECT_APP_GROUP_ID: group.plus.svc.xconnect
   XCONNECT_IOS_BUNDLE_ID: plus.svc.xconnect

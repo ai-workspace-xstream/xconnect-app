@@ -138,7 +138,8 @@ macOS 与 iOS 继续使用：
 路径，无需附加开关或填写 DoH URL。已有配置在重连准备时也会应用当前策略；
 用户之前主动关闭的设置继续保留。
 
-原查询转发明确设置 `proxySettings.tag = proxy`，继续使用原 DNS 目标和协议；
+原查询转发通过 `streamSettings.sockopt.dialerProxy = proxy` 继续使用原 DNS
+目标和协议。升级后，重连会替换旧版生成的 `proxySettings` 型业务 DNS outbound。
 DNS 规则中的 `direct` 动作表示转发原查询，不表示从物理网络直接查询。
 DoH 查询继续使用 `https://.../dns-query` 与现有 proxy DNS tags，完整校验证书。
 两个 DoH 上游按配置顺序尝试，各设置 `timeoutMs: 1500`。两者均失败时，

@@ -75,6 +75,26 @@ Uint8List _dnsAResponse(
 
 void main() {
   group('TunnelEndpointResolver', () {
+    test('allows dual-stack desktop profiles to pin an AAAA-only node',
+        () async {
+      final resolver = TunnelEndpointResolver(
+        allowIpv6: true,
+        resolve: (_, __) async => [InternetAddress('2001:db8::10')],
+      );
+      final config = _config(streamSettings: {
+        'security': 'tls',
+        'tlsSettings': <String, dynamic>{},
+      });
+      final result = await resolver.pinOutboundEndpoints(config);
+
+      expect(result.failures, isEmpty);
+      expect(result.pinnedIpv4, isEmpty);
+      expect(_pinnedAddress(result.config), '2001:db8::10');
+      final stream = _proxyOutbound(result.config)['streamSettings'] as Map;
+      expect(
+          (stream['tlsSettings'] as Map)['serverName'], 'tky-proxy.svc.plus');
+    });
+
     test('replaces a server domain with the resolved IPv4 literal', () async {
       final resolver = TunnelEndpointResolver(
         resolve: (host, timeout) async => <InternetAddress>[

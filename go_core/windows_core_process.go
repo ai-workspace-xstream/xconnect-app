@@ -52,8 +52,9 @@ type shellExecuteInfo struct {
 }
 
 type desktopCoreProcessRecord struct {
-	PID        uint32 `json:"pid"`
-	Executable string `json:"executable"`
+	PID          uint32 `json:"pid"`
+	Executable   string `json:"executable"`
+	CreationTime uint64 `json:"creationTime,omitempty"`
 }
 
 var (
@@ -62,6 +63,7 @@ var (
 	coreProcessMu          sync.Mutex
 	coreProcessHandle      windows.Handle
 	coreProcessPID         uint32
+	coreProcessCreated     uint64
 	coreStatsMu            sync.Mutex
 	lastCoreCPUProcessTime uint64
 	lastCoreCPUWallTime    time.Time
@@ -178,7 +180,14 @@ func launchCore(corePath, configPath, statusPath, verbValue string) (windows.Han
 	if err != nil {
 		return 0, 0, err
 	}
-	parameters, err := windows.UTF16PtrFromString("-config " + windows.EscapeArg(configPath) + " -startup-status " + windows.EscapeArg(statusPath))
+	parentCreation, err := corestatus.ProcessCreationTime(windows.CurrentProcess())
+	if err != nil {
+		return 0, 0, err
+	}
+	parameters, err := windows.UTF16PtrFromString(fmt.Sprintf(
+		"-config %s -startup-status %s -parent-pid %d -parent-creation-time %d",
+		windows.EscapeArg(configPath), windows.EscapeArg(statusPath), os.Getpid(), parentCreation,
+	))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -252,147 +261,126 @@ func processImagePath(handle windows.Handle) string {
 	return windows.UTF16ToString(buffer[:size])
 }
 
-func requestCoreStop(handle windows.Handle, pid uint32) (bool, error) {
-	if !processIsRunning(handle) {
-		return true, nil
-	}
-	dir, err := coreRunDirectory()
-	if err != nil {
-		return false, nil
-	}
-	requestPath := corestatus.StopRequestPath(filepath.Join(dir, coreStartupStatusFileName), pid)
-	if err := os.WriteFile(requestPath, nil, 0600); err != nil {
-		return false, nil
-	}
-	defer os.Remove(requestPath)
-	result, err := windows.WaitForSingleObject(handle, 3000)
-	if err != nil || result != waitObject0 {
-		return false, nil
+func requestCoreStop(handle windows.Handle, pid uint32, creationTime uint64) error {
+	if processIsRunning(handle) {
+		dir, err := coreRunDirectory()
+		if err != nil {
+			return err
+		}
+		requestPath := corestatus.StopRequestPath(filepath.Join(dir, coreStartupStatusFileName), pid, creationTime)
+		if err := os.WriteFile(requestPath, nil, 0600); err != nil {
+			return err
+		}
+		result, err := windows.WaitForSingleObject(handle, 10000)
+		if err != nil {
+			return err
+		}
+		if result != waitObject0 {
+			// Keep the request pending. Killing the core here could interrupt
+			// the adapter, DNS and route cleanup that we are waiting for.
+			return errors.New("timed out waiting for desktop core cleanup")
+		}
+		_ = os.Remove(requestPath)
 	}
 	var exitCode uint32
 	if err := windows.GetExitCodeProcess(handle, &exitCode); err != nil {
-		return true, err
+		return err
 	}
 	if exitCode != 0 {
-		return true, fmt.Errorf("desktop core failed to stop cleanly (exit code %d)", exitCode)
+		return fmt.Errorf("desktop core failed to stop cleanly (exit code %d)", exitCode)
 	}
-	return true, nil
+	return nil
 }
 
-func terminateCoreProcess(handle windows.Handle, pid uint32) error {
-	if handle == 0 || !processIsRunning(handle) {
+// attachRecordedCoreLocked shares identity validation between status and stop.
+// The prior release recorded only the PID and path. An executable created
+// after that record cannot be the original process even if its path matches.
+func attachRecordedCoreLocked() error {
+	if coreProcessHandle != 0 {
 		return nil
 	}
-	if err := windows.TerminateProcess(handle, 0); err != nil {
-		// The core is elevated for TUN setup.  A non-elevated UI may not have
-		// PROCESS_TERMINATE access, so use the same elevated taskkill fallback
-		// as OneXray's Windows implementation.
-		if fallbackErr := terminateCorePIDElevated(pid); fallbackErr != nil {
-			return fmt.Errorf("terminate core: %w; elevated fallback: %v", err, fallbackErr)
+	record, err := readCoreProcessRecord()
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read recorded core: %w", err)
+	}
+	handle, err := openCoreProcess(record.PID)
+	if err != nil {
+		return fmt.Errorf("open recorded core: %w", err)
+	}
+	if !processIsRunning(handle) {
+		if handle != 0 {
+			_ = windows.CloseHandle(handle)
 		}
+		clearCoreProcessRecord(record.PID)
+		return nil
 	}
-	result, _ := windows.WaitForSingleObject(handle, 5000)
-	if result != waitObject0 {
-		return errors.New("timed out waiting for desktop core to exit")
+
+	attached := false
+	defer func() {
+		if !attached {
+			_ = windows.CloseHandle(handle)
+		}
+	}()
+	image := processImagePath(handle)
+	creationTime, err := corestatus.ProcessCreationTime(handle)
+	if image == "" || err != nil {
+		return errors.New("cannot verify recorded core process identity")
 	}
+	stale := !strings.EqualFold(image, record.Executable)
+	if record.CreationTime != 0 {
+		stale = stale || creationTime != record.CreationTime
+	} else {
+		path, err := coreProcessRecordPath()
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		recordedAt := windows.NsecToFiletime(info.ModTime().UnixNano())
+		stale = stale || creationTime > filetimeToUint64(recordedAt)
+	}
+	if stale {
+		clearCoreProcessRecord(record.PID)
+		return nil
+	}
+	expected, err := xconnectCorePath()
+	if err != nil || !strings.EqualFold(image, expected) {
+		return errors.New("recorded core belongs to a different installation; stop that instance first")
+	}
+	coreProcessHandle = handle
+	coreProcessPID = record.PID
+	coreProcessCreated = record.CreationTime
+	resetCoreCPUStats()
+	attached = true
 	return nil
 }
 
-func terminateCorePIDElevated(pid uint32) error {
-	taskkill, err := windows.UTF16PtrFromString(filepath.Join(os.Getenv("SystemRoot"), "System32", "taskkill.exe"))
-	if err != nil {
-		return err
-	}
-	parameters, err := windows.UTF16PtrFromString(fmt.Sprintf("/PID %d /T /F", pid))
-	if err != nil {
-		return err
-	}
-	verb, _ := windows.UTF16PtrFromString("runas")
-	info := shellExecuteInfo{
-		cbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
-		fMask:        seeMaskNoCloseProcess,
-		lpVerb:       verb,
-		lpFile:       taskkill,
-		lpParameters: parameters,
-		nShow:        windowsShowHide,
-	}
-	result, _, callErr := procShellExecuteEx.Call(uintptr(unsafe.Pointer(&info)))
-	if result == 0 || info.hProcess == 0 {
-		if callErr != nil && callErr != windows.ERROR_SUCCESS {
-			return callErr
-		}
-		return windows.GetLastError()
-	}
-	defer windows.CloseHandle(info.hProcess)
-	waitResult, _ := windows.WaitForSingleObject(info.hProcess, 5000)
-	if waitResult != waitObject0 {
-		return errors.New("timed out waiting for elevated taskkill")
-	}
-	var exitCode uint32
-	if err := windows.GetExitCodeProcess(info.hProcess, &exitCode); err != nil {
-		return err
-	}
-	if exitCode != 0 {
-		return fmt.Errorf("elevated taskkill exited with code %d", exitCode)
-	}
-	return nil
+func releaseCoreProcessLocked() {
+	_ = windows.CloseHandle(coreProcessHandle)
+	clearCoreProcessRecord(coreProcessPID)
+	coreProcessHandle = 0
+	coreProcessPID = 0
+	coreProcessCreated = 0
+	resetCoreCPUStats()
 }
 
 func stopDesktopCoreLocked() error {
-	handle := coreProcessHandle
-	pid := coreProcessPID
-	if handle == 0 {
-		record, err := readCoreProcessRecord()
-		if err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("read recorded core: %w", err)
-		}
-		if err == nil {
-			pid = record.PID
-			handle, err = openCoreProcess(pid)
-			if err != nil {
-				return fmt.Errorf("open recorded core: %w", err)
-			}
-			if handle != 0 && processIsRunning(handle) {
-				expected, pathErr := xconnectCorePath()
-				image := processImagePath(handle)
-				if pathErr != nil || image == "" {
-					_ = windows.CloseHandle(handle)
-					return errors.New("cannot verify recorded core process identity")
-				}
-				if !strings.EqualFold(image, record.Executable) {
-					// The PID was reused by another executable.
-					_ = windows.CloseHandle(handle)
-					handle = 0
-				} else if !strings.EqualFold(image, expected) {
-					_ = windows.CloseHandle(handle)
-					return errors.New("recorded core belongs to a different installation; stop that instance first")
-				}
-			}
-		}
-	}
-	if handle == 0 {
-		clearCoreProcessRecord(pid)
-		return nil
-	}
-	// Retain ownership on a failed stop so the same handle can be retried.
-	coreProcessHandle = handle
-	coreProcessPID = pid
-	stopped, err := requestCoreStop(handle, pid)
-	if err != nil {
+	if err := attachRecordedCoreLocked(); err != nil {
 		return err
 	}
-	if !stopped {
-		// Older helpers do not read stop requests.
-		if err := terminateCoreProcess(handle, pid); err != nil {
-			return err
-		}
+	if coreProcessHandle == 0 {
+		return nil
 	}
-	_ = windows.CloseHandle(handle)
-	coreProcessHandle = 0
-	coreProcessPID = 0
-	clearCoreProcessRecord(pid)
-	resetCoreCPUStats()
-	return nil
+	err := requestCoreStop(coreProcessHandle, coreProcessPID, coreProcessCreated)
+	if !processIsRunning(coreProcessHandle) {
+		releaseCoreProcessLocked()
+	}
+	return err
 }
 
 func startDesktopCoreWithVerb(configJSON []byte, verb string) error {
@@ -426,7 +414,14 @@ func startDesktopCoreWithVerb(configJSON []byte, verb string) error {
 	coreProcessHandle = handle
 	coreProcessPID = pid
 	resetCoreCPUStats()
-	if err := writeCoreProcessRecord(desktopCoreProcessRecord{PID: pid, Executable: corePath}); err != nil {
+	creationTime, err := corestatus.ProcessCreationTime(handle)
+	if err != nil {
+		return errors.Join(err, stopDesktopCoreLocked())
+	}
+	coreProcessCreated = creationTime
+	if err := writeCoreProcessRecord(desktopCoreProcessRecord{
+		PID: pid, Executable: corePath, CreationTime: creationTime,
+	}); err != nil {
 		return errors.Join(err, stopDesktopCoreLocked())
 	}
 	// A live process may still be initializing its native network resources.
@@ -492,19 +487,23 @@ func stopDesktopCore() error {
 }
 
 func desktopCoreRunning() bool {
+	running, _ := desktopCoreState()
+	return running
+}
+
+func desktopCoreState() (bool, error) {
 	coreProcessMu.Lock()
 	defer coreProcessMu.Unlock()
-	if coreProcessHandle != 0 {
-		if processIsRunning(coreProcessHandle) {
-			return true
-		}
-		_ = windows.CloseHandle(coreProcessHandle)
-		clearCoreProcessRecord(coreProcessPID)
-		coreProcessHandle = 0
-		coreProcessPID = 0
-		resetCoreCPUStats()
+	if err := attachRecordedCoreLocked(); err != nil {
+		return false, err
 	}
-	return false
+	if processIsRunning(coreProcessHandle) {
+		return true, nil
+	}
+	if coreProcessHandle != 0 {
+		releaseCoreProcessLocked()
+	}
+	return false, nil
 }
 
 type coreProcessMemoryCounters struct {

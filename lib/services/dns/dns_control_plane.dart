@@ -24,7 +24,9 @@ class BusinessDnsPolicy {
         'protocol': 'dns',
         // "direct" in DNS rules means forward the original query. This
         // detour keeps that forwarding on the same proxy as before.
-        'proxySettings': <String, dynamic>{'tag': 'proxy'},
+        'streamSettings': <String, dynamic>{
+          'sockopt': <String, dynamic>{'dialerProxy': 'proxy'},
+        },
         'settings': <String, dynamic>{
           'rules': <Map<String, dynamic>>[
             if (exceptions.isNotEmpty)

@@ -62,6 +62,8 @@ class FlutterWindow : public Win32Window {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void ShowMainWindow();
+  void RequestQuit(HWND hwnd);
+  void BeginNativeQuitFallback(HWND hwnd);
   void ShowTrayContextMenu();
   void InvokeFlutterMenuAction(
       const std::string& action,
@@ -71,10 +73,16 @@ class FlutterWindow : public Win32Window {
 
   NOTIFYICONDATA nid_{};
   TrayMenuState tray_menu_state_{};
-  bool quit_after_stop_ = false;
+  bool quit_pending_ = false;
+  bool quit_native_fallback_ = false;
+  WPARAM quit_request_ = 0;
 
   static constexpr UINT kTrayMessage = WM_APP + 1;
-  static constexpr UINT_PTR kQuitTimerId = 1;
+  static constexpr UINT kQuitResultMessage = WM_APP + 2;
+  static constexpr UINT kQuitFallbackMessage = WM_APP + 3;
+  static constexpr UINT_PTR kQuitWatchdog = 1;
+  static constexpr LPARAM kNativeStopFailed = 2;
+  static constexpr LPARAM kNativeStopSuccess = 3;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

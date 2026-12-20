@@ -40,6 +40,7 @@ class NativeBridge {
   static String? _mobileActiveNodeName;
   static TrafficMode? _lastCompiledTunnelMode;
   static String? _darwinAppGroupPathCache;
+  static bool _windowsQuitPending = false;
   static Future<void> _connectionLifecycleQueue = Future<void>.value();
 
   static final bool _useFfi = Platform.isWindows ||
@@ -354,6 +355,7 @@ class NativeBridge {
   }
 
   static Future<String> _startNodeForTunnelInternal(String nodeName) async {
+    if (_windowsQuitPending) return '启动失败: windows_exit_pending';
     final node = VpnConfig.getNodeByName(nodeName);
     if (node == null) return '未知节点: $nodeName';
     if (!VpnConfig.canUseNode(node)) return 'Connection is not authorized';
@@ -468,26 +470,57 @@ class NativeBridge {
       }
     }
 
-    // ── Windows: FFI → startXray with TUN inbound (xray-core tun2socks) ──
+    // Windows DNS must resolve the node while the physical route still owns
+    // the uplink. The pinned addresses are used only for this runtime launch.
     if (Platform.isWindows) {
+      var launched = false;
       try {
-        await _stopOtherRunningNodes(nodeName);
-        final configJson = routingConfig == null
+        if (!_useFfi) return '启动失败: FFI 不可用';
+        final stopped = await _stopNodeForTunnelInternal();
+        if (!isStopAccepted(stopped)) return '启动失败: $stopped';
+        final runtimeJson = routingConfig == null
             ? await File(runtimeConfigPath).readAsString()
             : jsonEncode(routingConfig);
-        if (_useFfi) {
-          // UAC and core readiness may take seconds; keep the UI responsive.
-          final result = await Isolate.run(() => startXray(configJson));
-          if (!result.toLowerCase().startsWith('success')) {
-            return '启动失败: $result';
-          }
-          return await _waitForDesktopTunnelConnected(
-            successMessage: 'TUN 模式启动成功 ($nodeName)',
-          );
+        final config = jsonDecode(runtimeJson) as Map<String, dynamic>;
+        final pinning = await TunnelEndpointResolver(allowIpv6: true)
+            .pinOutboundEndpoints(config);
+        if (pinning.failures.isNotEmpty) {
+          throw _TunnelEndpointPinningException(pinning.failures);
         }
-        return '启动失败: FFI 不可用';
-      } catch (e) {
+        if (_windowsQuitPending) return '启动失败: windows_exit_pending';
+        final configJson = jsonEncode(pinning.config);
+        final result = await Isolate.run(() => startXray(configJson));
+        if (!result.toLowerCase().startsWith('success')) {
+          return '启动失败: $result';
+        }
+
+        launched = true;
+        final connected = await _waitForDesktopTunnelConnected(
+          successMessage: 'TUN 模式启动成功 ($nodeName)',
+        );
+        if (!isTunnelStartAcceptedMessage(connected)) return connected;
+        final report = await verifyTunnelDataPlane();
+        addAppLog(
+          '[tunnel] ${report.describe()}',
+          level: report.isConclusiveFailure ? LogLevel.error : LogLevel.info,
+        );
+        if (report.ok ||
+            (!report.isConclusiveFailure &&
+                (await getPacketTunnelStatus()).status == 'connected')) {
+          return connected;
+        }
+        final cleanup = await _stopNodeForTunnelInternal();
+        return isStopAccepted(cleanup)
+            ? '启动失败: windows_tunnel_connectivity_failed'
+            : '启动失败: $cleanup';
+      } on _TunnelEndpointPinningException catch (e) {
         return '启动失败: $e';
+      } catch (_) {
+        if (launched) {
+          final cleanup = await _stopNodeForTunnelInternal();
+          if (!isStopAccepted(cleanup)) return '启动失败: $cleanup';
+        }
+        return '启动失败: windows_tunnel_start_failed';
       }
     }
 
@@ -565,7 +598,8 @@ class NativeBridge {
         final String result;
         String? helperError;
         try {
-          result = stopXray();
+          result =
+              Platform.isWindows ? await Isolate.run(stopXray) : stopXray();
         } finally {
           if (Platform.isLinux) helperError = await _stopLinuxTunnelHelper();
         }
@@ -614,6 +648,7 @@ class NativeBridge {
   }
 
   static Future<String> _startNodeServiceInternal(String nodeName) async {
+    if (_windowsQuitPending) return '启动失败: windows_exit_pending';
     final node = VpnConfig.getNodeByName(nodeName);
     if (node == null) return '未知节点: $nodeName';
     if (!VpnConfig.canUseNode(node)) return 'Connection is not authorized';
@@ -806,6 +841,19 @@ class NativeBridge {
   ) {
     _nativeMenuActionHandler = onAction;
     _channel.setMethodCallHandler((call) async {
+      if (Platform.isWindows && call.method == 'prepareWindowsQuit') {
+        _windowsQuitPending = true;
+        final stopped = await _runSerializedConnectionOp(
+          _stopNodeForTunnelInternal,
+        );
+        if (!isStopAccepted(stopped)) {
+          _windowsQuitPending = false;
+          addAppLog('[tunnel] Windows exit: $stopped', level: LogLevel.error);
+          return false;
+        }
+        GlobalState.activeNodeName.value = '';
+        return true;
+      }
       if (call.method == 'nativeMenuAction') {
         final args = (call.arguments as Map?)?.cast<Object?, Object?>() ??
             <Object?, Object?>{};
@@ -965,8 +1013,15 @@ class NativeBridge {
   }) {
     Future<String> readState() async => (await getPacketTunnelStatus()).status;
     final probe = budget == null
-        ? TunnelDataPlaneProbe(readTunnelState: readState)
-        : TunnelDataPlaneProbe(readTunnelState: readState, budget: budget);
+        ? TunnelDataPlaneProbe(
+            readTunnelState: readState,
+            verifyTls: Platform.isWindows,
+          )
+        : TunnelDataPlaneProbe(
+            readTunnelState: readState,
+            budget: budget,
+            verifyTls: Platform.isWindows,
+          );
     return probe.run();
   }
 
@@ -977,6 +1032,12 @@ class NativeBridge {
     if (!_useFfi) {
       return _desktopRuntimeSnapshotFallback;
     }
+    return Platform.isWindows
+        ? Isolate.run(_readDesktopRuntimeSnapshot)
+        : _readDesktopRuntimeSnapshot();
+  }
+
+  static DesktopRuntimeSnapshot _readDesktopRuntimeSnapshot() {
     final getter = _ffi.getDesktopRuntimeSnapshot;
     if (getter == null) {
       return _desktopRuntimeSnapshotFallback;

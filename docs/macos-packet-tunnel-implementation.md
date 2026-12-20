@@ -198,7 +198,7 @@ sequenceDiagram
   PT->>XB: start(config, fd, egress)
   XB->>GO: StartXrayTunnelWithFd(config, fd, egress)
   GO->>GO: set xray.tun.fd
-  GO->>XR: RunXrayFromJSON(...)
+  GO->>XR: RunXray(...)
   XR-->>GO: running
   GO-->>XB: tunnel handle
   XB-->>PT: started
@@ -769,7 +769,7 @@ Use this table as the first-pass map when another Codex session needs to debug o
 | `macos/Runner/AppDelegate.swift` | `selectTunMode()`, `selectProxyOnlyMode()`, `toggleAcceleration()`, `reconnectAcceleration()` | Native status-menu UI and menu state rendering | menu items, labels, or menu action payloads are wrong |
 | `macos/PacketTunnel/PacketTunnelProvider.swift` | `startTunnel()`, `stopTunnel()`, `buildNetworkSettings()`, `resolvePacketFlowFileDescriptor()`, `resolveDarwinTunnelHandle()`, `sanitizeConfigForDarwinTun()`, `XrayTunnelBridge` | Packet Tunnel extension startup and in-process data plane | `NETunnelProviderManager` starts but tunnel still fails |
 | `go_core/bridge_apple.go` | `StartXrayTunnelWithFd`, `StopXrayTunnel`, `GetLastXrayTunnelError` | Swift-to-Go bridge entry used by Packet Tunnel | fd handoff succeeds but engine startup still fails |
-| `libXray/xray/xray.go` | `RunXrayFromJSON`, `StopXray`, state helpers | Local wrapper around xray runtime | Xray lifecycle behavior itself needs inspection |
+| `libXray/xray/xray.go` | `RunXray`, `StopXray`, state helpers | Local wrapper around xray runtime | Xray lifecycle behavior itself needs inspection |
 | `build_scripts/build_packet_tunnel_bridge_macos.sh` | full script | Builds and signs `libxray_bridge.dylib` into the Packet Tunnel bundle | symbols are missing or bridge dylib packaging is broken |
 | `macos/PacketTunnel/PacketTunnel.entitlements` | entitlement plist | Packet Tunnel and App Group capabilities | authorization / signing / App Group issues appear |
 | `macos/Runner/Info.plist` | `PacketTunnelProviderBundleId` | Declares expected Packet Tunnel provider bundle id | manager cannot find the right provider |

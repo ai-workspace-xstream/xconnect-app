@@ -11,13 +11,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
-	"unsafe"
-
-	"github.com/getlantern/systray"
-	"golang.org/x/sys/windows"
 )
 
 var procMap sync.Map
@@ -260,8 +255,10 @@ func StopXray() *C.char {
 //export GetDesktopRuntimeSnapshot
 func GetDesktopRuntimeSnapshot() *C.char {
 	interfaceUp, defaultRoute, lastError := windowsTunnelInterfaceState()
-	running := desktopCoreRunning()
-	if !running && lastError != "secure tunnel route query failed" {
+	running, stateErr := desktopCoreState()
+	if stateErr != nil {
+		lastError = stateErr.Error()
+	} else if !running && lastError != "secure tunnel route query failed" {
 		lastError = ""
 	}
 	snapshot := desktopRuntimeSnapshot{
@@ -281,106 +278,8 @@ func GetDesktopRuntimeSnapshot() *C.char {
 	return C.CString(string(payload))
 }
 
-// ---- System tray integration ----
-
-var trayOnce sync.Once
-var windowHandle windows.Handle
-
-var (
-	user32                  = windows.NewLazySystemDLL("user32.dll")
-	procFindWindowW         = user32.NewProc("FindWindowW")
-	procShowWindow          = user32.NewProc("ShowWindow")
-	procGetWindowPlacement  = user32.NewProc("GetWindowPlacement")
-	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
-)
-
-type point struct {
-	X int32
-	Y int32
-}
-
-type rect struct {
-	Left   int32
-	Top    int32
-	Right  int32
-	Bottom int32
-}
-
-type windowPlacement struct {
-	Length         uint32
-	Flags          uint32
-	ShowCmd        uint32
-	MinPosition    point
-	MaxPosition    point
-	NormalPosition rect
-}
-
-func findMainWindow() windows.Handle {
-	title, _ := windows.UTF16PtrFromString("xconnect")
-	h, _, _ := procFindWindowW.Call(0, uintptr(unsafe.Pointer(title)))
-	return windows.Handle(h)
-}
-
-func showWindow(h windows.Handle, cmd int32) {
-	procShowWindow.Call(uintptr(h), uintptr(cmd))
-}
-
-func getPlacement(h windows.Handle, wp *windowPlacement) bool {
-	r, _, _ := procGetWindowPlacement.Call(uintptr(h), uintptr(unsafe.Pointer(wp)))
-	return r != 0
-}
-
-func monitorMinimize() {
-	for {
-		if windowHandle == 0 {
-			windowHandle = findMainWindow()
-		}
-		if windowHandle != 0 {
-			var wp windowPlacement
-			wp.Length = uint32(unsafe.Sizeof(wp))
-			if getPlacement(windowHandle, &wp) {
-				if wp.ShowCmd == windows.SW_SHOWMINIMIZED {
-					showWindow(windowHandle, windows.SW_HIDE)
-				}
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-}
-
-func onTrayReady() {
-	icon, err := os.ReadFile("data/flutter_assets/assets/logo.png")
-	if err == nil {
-		systray.SetIcon(icon)
-	}
-	mShow := systray.AddMenuItem("Show", "Show window")
-	mQuit := systray.AddMenuItem("Quit", "Quit")
-	go func() {
-		for {
-			select {
-			case <-mShow.ClickedCh:
-				if windowHandle == 0 {
-					windowHandle = findMainWindow()
-				}
-				if windowHandle != 0 {
-					showWindow(windowHandle, windows.SW_RESTORE)
-					procSetForegroundWindow.Call(uintptr(windowHandle))
-				}
-			case <-mQuit.ClickedCh:
-				systray.Quit()
-				return
-			}
-		}
-	}()
-	go monitorMinimize()
-}
-
+// InitTray is retained for FFI compatibility. The Windows runner owns the tray
+// so there is only one close and disconnect lifecycle.
+//
 //export InitTray
-func InitTray() {
-	trayOnce.Do(func() {
-		go func() {
-			runtime.LockOSThread()
-			systray.Run(onTrayReady, func() {})
-		}()
-	})
-}
+func InitTray() {}

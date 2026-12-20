@@ -39,3 +39,17 @@ func TestFailureDoesNotPersistConfiguration(t *testing.T) {
 		t.Fatal("error details leaked")
 	}
 }
+
+func TestStopRequestPathRejectsReusedPID(t *testing.T) {
+	const status = "startup.json"
+	const pid = 123
+	older := StopRequestPath(status, pid, 1000)
+	newer := StopRequestPath(status, pid, 2000)
+	legacy := StopRequestPath(status, pid, 0)
+	if older == newer || older == legacy || newer == legacy {
+		t.Fatalf("stop requests must differ for each process generation: %q %q %q", older, newer, legacy)
+	}
+	if legacy != "startup.json.stop-123" {
+		t.Fatalf("older cores expect the PID-only request path, got %q", legacy)
+	}
+}
