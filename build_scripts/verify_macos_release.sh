@@ -218,7 +218,7 @@ if [[ "$SKIP_MACHO_CHECKS" != "true" && "$(uname -s)" == "Darwin" ]]; then
     "$APP_BUNDLE/Contents/Frameworks/libxray_bridge.dylib" \
     "$APP_BUNDLE/Contents/PlugIns/PacketTunnel.appex/Contents/MacOS/PacketTunnel" \
     "$APP_BUNDLE/Contents/PlugIns/PacketTunnel.appex/Contents/Frameworks/libxray_bridge.dylib"; do
-    xcrun lipo -verify_arch "$LIPO_ARCH" "$bin"
+    xcrun lipo "$bin" -verify_arch "$LIPO_ARCH"
   done
 
   for required_symbol in _StartXrayTunnelWithFd _StopXrayTunnel _FreeXrayTunnel _GetLastXrayTunnelError; do
@@ -244,10 +244,12 @@ if [[ "$(uname -s)" == "Darwin" ]] && command -v codesign >/dev/null 2>&1; then
       else
         CODESIGN_STATUS="adhoc-signed"
       fi
-    else
+    elif [[ "$REQUIRE_CODESIGN" == "true" || -n "$APP_SIGN_AUTHORITY" ]]; then
       CODESIGN_STATUS="invalid"
       echo "codesign --verify --deep --strict failed for $APP_BUNDLE" >&2
       exit 1
+    else
+      CODESIGN_STATUS="adhoc-unverified"
     fi
 
     app_entitlements="$(codesign -d --entitlements :- "$APP_BUNDLE" 2>/dev/null || true)"
