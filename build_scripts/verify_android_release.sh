@@ -548,6 +548,8 @@ def check_provenance_sidecar(label: str, artifact_path: pathlib.Path, is_aab: bo
             errors.append(f"{label}: locally built/derived APK must NEVER claim channel='google-play'")
         if str(meta.get("playStoreDeliveredPackage", "")).lower() == "true":
             errors.append(f"{label}: locally built/derived APK must NEVER claim playStoreDeliveredPackage=true")
+    elif variant == "android-universal-debug-verify" and channel == "google-play":
+        errors.append(f"{label}: debug-verify AAB must NOT claim channel='google-play'")
     if is_test_apk and channel != "bundletool-test":
         errors.append(f"{label}: bundletool test APK sidecar must use channel='bundletool-test' (got {channel!r})")
 

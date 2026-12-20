@@ -402,14 +402,19 @@ xconnect_emit_bundle_manifest \
   --meta "abis=arm64-v8a,armeabi-v7a,x86_64" \
   --meta "playAppSigningResigned=true"
 
+AAB_CHANNEL="bundletool-test"
+if [[ "$SIGNING_MODE" == "release" ]]; then
+  AAB_CHANNEL="google-play"
+fi
+
 xconnect_record_artifact_provenance \
-  "$ROOT_DIR" "$AAB_PATH" "$PAYLOAD_MANIFEST" "google-play" "aab" "${AAB_PATH}.provenance.json" \
+  "$ROOT_DIR" "$AAB_PATH" "$PAYLOAD_MANIFEST" "$AAB_CHANNEL" "aab" "${AAB_PATH}.provenance.json" \
   --allowed-diff "signature" \
   --allowed-diff "android-signing-metadata" \
   --allowed-diff "android-bundle-container" \
   --allowed-diff "store-metadata" \
   --meta "signingRole=$( [[ "$SIGNING_MODE" == "release" ]] && echo play-upload-key || echo debug-verify-key )" \
-  --meta "playAppSigningResigned=true" \
+  --meta "playAppSigningResigned=$( [[ "$SIGNING_MODE" == "release" ]] && echo true || echo false )" \
   --meta "playStoreUploadCandidate=$( [[ "$SIGNING_MODE" == "release" ]] && echo true || echo false )"
 
 DERIVED_FROM_AAB="false"

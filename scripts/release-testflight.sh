@@ -447,14 +447,22 @@ build_macos_archive_export() {
     for extra_method in "${mac_extras[@]}"; do
       extra_method="$(printf '%s' "$extra_method" | xargs)"
       [[ -z "$extra_method" || "$extra_method" == "$MACOS_EXPORT_METHOD" ]] && continue
+      if [[ "$MACOS_VARIANT" == *-appstore && "$extra_method" != "app-store" && "$extra_method" != "app-store-connect" ]]; then
+        fail "macOS extra export method '$extra_method' is incompatible with App Store variant '$MACOS_VARIANT'; register a separate --macos-variant."
+      fi
       local extra_dir="$MACOS_EXPORT_DIR/$extra_method"
       export_macos_from_archive "$extra_method" "$extra_dir"
       if [[ "$DRY_RUN" != "1" ]]; then
-        local extra_pkg
+        local extra_pkg extra_channel
         extra_pkg="$(find "$extra_dir" -maxdepth 1 -type f -name '*.pkg' | head -n1 || true)"
+        if [[ "$MACOS_VARIANT" == *-appstore ]]; then
+          extra_channel="testflight"
+        else
+          extra_channel="github-direct"
+        fi
         if [[ -n "$extra_pkg" ]]; then
           xconnect_record_artifact_provenance \
-            "$ROOT_DIR" "$extra_pkg" "$manifest_path" "github-direct" "pkg" "${extra_pkg}.provenance.json" \
+            "$ROOT_DIR" "$extra_pkg" "$manifest_path" "$extra_channel" "pkg" "${extra_pkg}.provenance.json" \
             --allowed-diff "signature" \
             --allowed-diff "apple-archive-symbols" \
             --allowed-diff "outer-wrapper" \
