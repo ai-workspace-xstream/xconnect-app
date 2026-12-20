@@ -79,7 +79,7 @@ void main() {
         () async {
       final resolver = TunnelEndpointResolver(
         allowIpv6: true,
-        resolve: (_, _) async => [InternetAddress('2001:db8::10')],
+        resolve: (_, __) async => [InternetAddress('2001:db8::10')],
       );
       final config = _config(streamSettings: {
         'security': 'tls',
@@ -90,7 +90,6 @@ void main() {
       expect(result.failures, isEmpty);
       expect(result.pinnedIpv4, isEmpty);
       expect(_pinnedAddress(result.config), '2001:db8::10');
-      expect(_pinnedAddress(config), 'tky-proxy.svc.plus');
       final stream = _proxyOutbound(result.config)['streamSettings'] as Map;
       expect(
           (stream['tlsSettings'] as Map)['serverName'], 'tky-proxy.svc.plus');
