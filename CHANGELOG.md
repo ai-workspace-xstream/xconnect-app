@@ -1,6 +1,8 @@
 # Unreleased
 
-- Fix Windows TUN startup DNS loops and ensure the tunnel releases its routes and DNS when disconnecting, closing the window, quitting from the tray, or when the app exits unexpectedly.
+- Fix Windows TUN startup DNS loops, migrate the managed DNS detour to `streamSettings.sockopt.dialerProxy`, and ensure the tunnel releases its routes and DNS when disconnecting, closing the window, quitting from the tray, or when the app exits unexpectedly (1.1.5+29).
+
+- Update `go_core` dependency `github.com/klauspost/compress` and pin official `libXray` (`69def19`, requiring Go `1.27.3`) across desktop and mobile builds (1.1.5+29).
 
 - Refresh workspace sync automatically when returning to XConnect, clear stale quota-exhausted or paused notices after subscription recovery, and surface unlimited or active network access status from the server (1.1.5+28).
 
