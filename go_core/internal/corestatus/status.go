@@ -54,6 +54,10 @@ func Read(path string) (Status, error) {
 }
 
 // StopRequestPath scopes the request to the process that published the startup state.
-func StopRequestPath(statusPath string, pid uint32) string {
-	return statusPath + ".stop-" + strconv.FormatUint(uint64(pid), 10)
+func StopRequestPath(statusPath string, pid uint32, creationTime uint64) string {
+	path := statusPath + ".stop-" + strconv.FormatUint(uint64(pid), 10)
+	if creationTime != 0 {
+		path += "-" + strconv.FormatUint(creationTime, 10)
+	}
+	return path
 }

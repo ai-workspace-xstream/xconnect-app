@@ -63,6 +63,7 @@ var (
 	coreProcessMu          sync.Mutex
 	coreProcessHandle      windows.Handle
 	coreProcessPID         uint32
+	coreProcessCreated     uint64
 	coreStatsMu            sync.Mutex
 	lastCoreCPUProcessTime uint64
 	lastCoreCPUWallTime    time.Time
@@ -260,13 +261,13 @@ func processImagePath(handle windows.Handle) string {
 	return windows.UTF16ToString(buffer[:size])
 }
 
-func requestCoreStop(handle windows.Handle, pid uint32) error {
+func requestCoreStop(handle windows.Handle, pid uint32, creationTime uint64) error {
 	if processIsRunning(handle) {
 		dir, err := coreRunDirectory()
 		if err != nil {
 			return err
 		}
-		requestPath := corestatus.StopRequestPath(filepath.Join(dir, coreStartupStatusFileName), pid)
+		requestPath := corestatus.StopRequestPath(filepath.Join(dir, coreStartupStatusFileName), pid, creationTime)
 		if err := os.WriteFile(requestPath, nil, 0600); err != nil {
 			return err
 		}
@@ -353,6 +354,7 @@ func attachRecordedCoreLocked() error {
 	}
 	coreProcessHandle = handle
 	coreProcessPID = record.PID
+	coreProcessCreated = record.CreationTime
 	resetCoreCPUStats()
 	attached = true
 	return nil
@@ -363,6 +365,7 @@ func releaseCoreProcessLocked() {
 	clearCoreProcessRecord(coreProcessPID)
 	coreProcessHandle = 0
 	coreProcessPID = 0
+	coreProcessCreated = 0
 	resetCoreCPUStats()
 }
 
@@ -373,7 +376,7 @@ func stopDesktopCoreLocked() error {
 	if coreProcessHandle == 0 {
 		return nil
 	}
-	err := requestCoreStop(coreProcessHandle, coreProcessPID)
+	err := requestCoreStop(coreProcessHandle, coreProcessPID, coreProcessCreated)
 	if !processIsRunning(coreProcessHandle) {
 		releaseCoreProcessLocked()
 	}
@@ -415,6 +418,7 @@ func startDesktopCoreWithVerb(configJSON []byte, verb string) error {
 	if err != nil {
 		return errors.Join(err, stopDesktopCoreLocked())
 	}
+	coreProcessCreated = creationTime
 	if err := writeCoreProcessRecord(desktopCoreProcessRecord{
 		PID: pid, Executable: corePath, CreationTime: creationTime,
 	}); err != nil {

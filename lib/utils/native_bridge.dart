@@ -481,7 +481,8 @@ class NativeBridge {
         final config = routingConfig ??
             (jsonDecode(await File(runtimeConfigPath).readAsString())
                 as Map<String, dynamic>);
-        final pinning = await TunnelEndpointResolver().pinOutboundEndpoints(
+        final pinning =
+            await TunnelEndpointResolver(allowIpv6: true).pinOutboundEndpoints(
           config,
         );
         if (pinning.failures.isNotEmpty) {
@@ -504,7 +505,9 @@ class NativeBridge {
           '[tunnel] ${report.describe()}',
           level: report.isConclusiveFailure ? LogLevel.error : LogLevel.info,
         );
-        if (!report.isConclusiveFailure && report.tunnelState == 'connected') {
+        if (report.ok ||
+            (!report.isConclusiveFailure &&
+                (await getPacketTunnelStatus()).status == 'connected')) {
           return connected;
         }
         final cleanup = await _stopNodeForTunnelInternal();
@@ -1011,8 +1014,15 @@ class NativeBridge {
   }) {
     Future<String> readState() async => (await getPacketTunnelStatus()).status;
     final probe = budget == null
-        ? TunnelDataPlaneProbe(readTunnelState: readState)
-        : TunnelDataPlaneProbe(readTunnelState: readState, budget: budget);
+        ? TunnelDataPlaneProbe(
+            readTunnelState: readState,
+            verifyTls: Platform.isWindows,
+          )
+        : TunnelDataPlaneProbe(
+            readTunnelState: readState,
+            budget: budget,
+            verifyTls: Platform.isWindows,
+          );
     return probe.run();
   }
 
@@ -1023,6 +1033,12 @@ class NativeBridge {
     if (!_useFfi) {
       return _desktopRuntimeSnapshotFallback;
     }
+    return Platform.isWindows
+        ? Isolate.run(_readDesktopRuntimeSnapshot)
+        : _readDesktopRuntimeSnapshot();
+  }
+
+  static DesktopRuntimeSnapshot _readDesktopRuntimeSnapshot() {
     final getter = _ffi.getDesktopRuntimeSnapshot;
     if (getter == null) {
       return _desktopRuntimeSnapshotFallback;

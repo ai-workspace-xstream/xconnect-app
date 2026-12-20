@@ -54,10 +54,11 @@ func run(configPath, statusPath string, parentPID uint32, parentCreation uint64)
 
 	stopRequestPath := ""
 	if statusPath != "" {
-		stopRequestPath = corestatus.StopRequestPath(statusPath, uint32(os.Getpid()))
-		if err := os.Remove(stopRequestPath); err != nil && !os.IsNotExist(err) {
+		creation, err := corestatus.ProcessCreationTime(windows.CurrentProcess())
+		if err != nil {
 			return err
 		}
+		stopRequestPath = corestatus.StopRequestPath(statusPath, uint32(os.Getpid()), creation)
 	}
 
 	config, err := os.ReadFile(configPath)

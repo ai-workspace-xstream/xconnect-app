@@ -277,33 +277,44 @@ void FlutterWindow::RequestQuit(HWND hwnd) {
     return;
   }
   quit_pending_ = true;
-  if (!native_channel_) {
-    StopCoreForQuit(hwnd);
+  quit_native_fallback_ = false;
+  const auto request = ++quit_request_;
+  if (!native_channel_ || !SetTimer(hwnd, kQuitWatchdog, 75000, nullptr)) {
+    BeginNativeQuitFallback(hwnd);
     return;
   }
   native_channel_->InvokeMethod(
       "prepareWindowsQuit", nullptr,
       std::make_unique<flutter::MethodResultFunctions<flutter::EncodableValue>>(
-          [hwnd](const flutter::EncodableValue* value) {
+          [hwnd, request](const flutter::EncodableValue* value) {
             const auto* stopped = value ? std::get_if<bool>(value) : nullptr;
             if (stopped) {
-              PostMessage(hwnd, kQuitResultMessage, *stopped, 0);
+              PostMessage(hwnd, kQuitResultMessage, request, *stopped);
             } else {
-              StopCoreForQuit(hwnd);
+              PostMessage(hwnd, kQuitFallbackMessage, request, 0);
             }
           },
-          [hwnd](const std::string&, const std::string&,
-                 const flutter::EncodableValue*) { StopCoreForQuit(hwnd); },
-          [hwnd]() { StopCoreForQuit(hwnd); }));
+          [hwnd, request](const std::string&, const std::string&,
+                          const flutter::EncodableValue*) {
+            PostMessage(hwnd, kQuitFallbackMessage, request, 0);
+          },
+          [hwnd, request]() { PostMessage(hwnd, kQuitFallbackMessage, request, 0); }));
 }
 
-void FlutterWindow::StopCoreForQuit(HWND hwnd) {
+void FlutterWindow::BeginNativeQuitFallback(HWND hwnd) {
+  if (!quit_pending_ || quit_native_fallback_) {
+    return;
+  }
+  quit_native_fallback_ = true;
+  KillTimer(hwnd, kQuitWatchdog);
+  const auto request = quit_request_;
   try {
-    std::thread([hwnd]() {
-      PostMessage(hwnd, kQuitResultMessage, StopCoreFromRunner(), 0);
+    std::thread([hwnd, request]() {
+      PostMessage(hwnd, kQuitResultMessage, request,
+                  StopCoreFromRunner() ? kNativeStopSuccess : kNativeStopFailed);
     }).detach();
   } catch (const std::system_error&) {
-    PostMessage(hwnd, kQuitResultMessage, FALSE, 0);
+    PostMessage(hwnd, kQuitResultMessage, request, kNativeStopFailed);
   }
 }
 
@@ -421,9 +432,25 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     RequestQuit(hwnd);
     return 0;
   }
+  if (message == WM_TIMER && wparam == kQuitWatchdog) {
+    BeginNativeQuitFallback(hwnd);
+    return 0;
+  }
+  if (message == kQuitFallbackMessage) {
+    if (wparam == quit_request_) {
+      BeginNativeQuitFallback(hwnd);
+    }
+    return 0;
+  }
   if (message == kQuitResultMessage) {
+    const bool native_result = lparam >= kNativeStopFailed;
+    if (!quit_pending_ || wparam != quit_request_ ||
+        native_result != quit_native_fallback_) {
+      return 0;
+    }
+    KillTimer(hwnd, kQuitWatchdog);
     quit_pending_ = false;
-    if (wparam) {
+    if (lparam == TRUE || lparam == kNativeStopSuccess) {
       DestroyWindow(hwnd);
     } else {
       ShowMainWindow();

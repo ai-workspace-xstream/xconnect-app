@@ -299,10 +299,14 @@ class DnsJsonEndpointResolver {
 class TunnelEndpointResolver {
   TunnelEndpointResolver({
     EndpointResolver? resolve,
+    this.allowIpv6 = false,
     this.timeout = const Duration(seconds: 5),
-  }) : _resolve = resolve ?? _defaultResolve;
+  }) : _resolve = resolve ??
+            ((host, timeout) =>
+                _defaultResolve(host, timeout, allowIpv6: allowIpv6));
 
   final EndpointResolver _resolve;
+  final bool allowIpv6;
   final Duration timeout;
 
   /// Outbound protocols that dial a remote server. `freedom`, `blackhole` and
@@ -390,9 +394,9 @@ class TunnelEndpointResolver {
       for (final address in addresses) {
         if (address.type == InternetAddressType.IPv4) return address;
       }
-      // The tunnel profile carries IPv4 routes only, so an IPv6-only result
-      // cannot be excluded from the tunnel and would loop back into it.
-      return null;
+      // Desktop outbound interface binding supports IPv6. Tunnel profiles
+      // using IPv4-only route exclusions must still reject an AAAA-only host.
+      return allowIpv6 ? addresses.first : null;
     } catch (_) {
       return null;
     }
@@ -457,13 +461,15 @@ class TunnelEndpointResolver {
 
   static Future<List<InternetAddress>> _defaultResolve(
     String host,
-    Duration timeout,
-  ) async {
+    Duration timeout, {
+    required bool allowIpv6,
+  }) async {
     try {
       final system = await InternetAddress.lookup(host).timeout(timeout);
-      if (system.any(
-        (address) => address.type == InternetAddressType.IPv4,
-      )) {
+      if (allowIpv6 ||
+          system.any(
+            (address) => address.type == InternetAddressType.IPv4,
+          )) {
         return system;
       }
     } catch (_) {

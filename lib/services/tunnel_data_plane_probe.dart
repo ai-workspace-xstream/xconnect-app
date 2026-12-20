@@ -130,6 +130,7 @@ class TunnelDataPlaneProbe {
     required this.readTunnelState,
     this.dnsHosts = defaultDnsHosts,
     this.fallbackEndpoints = defaultFallbackEndpoints,
+    this.verifyTls = false,
     this.settleDelay = const Duration(milliseconds: 400),
     this.budget = const Duration(seconds: 20),
     this.retryInterval = const Duration(milliseconds: 600),
@@ -164,6 +165,7 @@ class TunnelDataPlaneProbe {
   final TunnelStateReader readTunnelState;
   final List<String> dnsHosts;
   final List<TunnelProbeEndpoint> fallbackEndpoints;
+  final bool verifyTls;
   final Duration settleDelay;
   final Duration budget;
   final Duration retryInterval;
@@ -249,7 +251,7 @@ class TunnelDataPlaneProbe {
           final transportTimeout = _clamp(attemptTimeout, remaining);
           intended += transportTimeout;
           try {
-            await probeTransport(address.address, 443, transportTimeout);
+            await _probeResolvedTransport(host!, address, transportTimeout);
             return TunnelDataPlaneReport(
               outcome: TunnelDataPlaneOutcome.reachable,
               attempts: attempts,
@@ -345,7 +347,7 @@ class TunnelDataPlaneProbe {
           if (addresses.isEmpty) throw StateError('resolved to no addresses');
           resolvedAddresses ??= addresses;
           resolvedHost ??= host;
-          await probeTransport(addresses.first.address, 443, timeout)
+          await _probeResolvedTransport(host, addresses.first, timeout)
               .timeout(timeout);
           if (!result.isCompleted) {
             result.complete((
@@ -426,6 +428,28 @@ class TunnelDataPlaneProbe {
     Duration timeout,
   ) {
     return InternetAddress.lookup(host).timeout(timeout);
+  }
+
+  Future<void> _probeResolvedTransport(
+    String host,
+    InternetAddress address,
+    Duration timeout,
+  ) async {
+    if (!verifyTls) {
+      return probeTransport(address.address, 443, timeout);
+    }
+
+    final timer = Stopwatch()..start();
+    final socket = await Socket.connect(address, 443, timeout: timeout);
+    SecureSocket? tls;
+    try {
+      // Preserve the DNS name for normal certificate and SNI verification.
+      tls = await SecureSocket.secure(socket, host: host)
+          .timeout(timeout - timer.elapsed);
+    } finally {
+      tls?.destroy();
+      socket.destroy();
+    }
   }
 
   static Future<void> _defaultProbeTransport(
