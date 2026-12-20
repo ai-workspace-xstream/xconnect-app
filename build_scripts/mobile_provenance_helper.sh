@@ -329,6 +329,6 @@ PY
       --format "$fmt" \
       --app-version "$b_ver" \
       --build-number "$b_build" \
-      "${diff_args[@]}"
+      ${diff_args[@]+"${diff_args[@]}"}
   fi
 }

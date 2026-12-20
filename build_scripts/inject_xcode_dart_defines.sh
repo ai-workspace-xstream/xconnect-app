@@ -77,7 +77,7 @@ _xconnect_inject_dart_defines() {
 
   local joined=""
   local item
-  for item in "${entries[@]}"; do
+  for item in ${entries[@]+"${entries[@]}"}; do
     if [[ -z "$joined" ]]; then
       joined="$item"
     else

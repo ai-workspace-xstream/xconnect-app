@@ -400,8 +400,10 @@ build_macos_archive_export() {
       "macos" "$MACOS_ARCH" "$MACOS_VARIANT" "$BUILD_NAME" "$BUILD_NUMBER" \
       --exclude-glob 'Contents/_CodeSignature/**' \
       --exclude-glob 'Contents/PlugIns/*/_CodeSignature/**' \
+      --exclude-glob 'Contents/PlugIns/*/Contents/_CodeSignature/**' \
       --exclude-glob 'Contents/embedded.provisionprofile' \
       --exclude-glob 'Contents/PlugIns/*/embedded.provisionprofile' \
+      --exclude-glob 'Contents/PlugIns/*/Contents/embedded.provisionprofile' \
       --meta "archivePath=${MACOS_ARCHIVE_PATH}" \
       --meta "primaryExportMethod=${MACOS_EXPORT_METHOD}" \
       --meta "appleIapEnabled=${apple_iap}" \
