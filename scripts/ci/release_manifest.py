@@ -279,6 +279,10 @@ def validate_bundle_files(platform: str, variant_id: str, files: list[dict[str, 
         for p in paths:
             if p.startswith("base/manifest/"):
                 normalized_paths.add(p[len("base/manifest/") :])
+            elif p.startswith("base/root/"):
+                normalized_paths.add(p[len("base/root/") :])
+            elif p.startswith("base/dex/"):
+                normalized_paths.add(p[len("base/dex/") :])
             elif p.startswith("base/"):
                 normalized_paths.add(p[len("base/") :])
     elif platform == "ios":

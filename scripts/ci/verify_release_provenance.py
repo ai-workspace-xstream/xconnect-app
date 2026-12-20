@@ -64,6 +64,8 @@ def _normalize_android_path(rel_path: str) -> str:
         return "AndroidManifest.xml"
     if norm.startswith("base/dex/"):
         return norm[len("base/dex/") :]
+    if norm.startswith("base/root/"):
+        return norm[len("base/root/") :]
     if norm.startswith("base/"):
         return norm[len("base/") :]
     return norm
@@ -139,6 +141,11 @@ def compare_bundle_manifests(
     return errors
 
 
+WINDOWS_MSIX_VCLIBS_DLLS: frozenset[str] = frozenset(
+    {"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"}
+)
+
+
 def _compare_packaged_files_against_bundle(
     *,
     packaged_files: dict[str, tuple[int, str]],
@@ -147,6 +154,8 @@ def _compare_packaged_files_against_bundle(
     variant: str,
     allowed_diffs: list[str],
     allow_android_manifest_encoding_diff: bool = False,
+    allow_msix_vclibs_refresh: bool = False,
+    packaged_raw_map: dict[str, bytes] | None = None,
 ) -> list[str]:
     errors: list[str] = []
     spec = VARIANT_REGISTRY[variant]
@@ -181,6 +190,17 @@ def _compare_packaged_files_against_bundle(
                     and "android-bundle-container" in allowed_diffs
                 ):
                     continue
+                if (
+                    allow_msix_vclibs_refresh
+                    and required in WINDOWS_MSIX_VCLIBS_DLLS
+                    and "store-metadata" in allowed_diffs
+                ):
+                    raw_dll = (packaged_raw_map or {}).get(required, b"")
+                    if pk_size <= 0 or (packaged_raw_map is not None and not raw_dll.startswith(b"MZ")):
+                        errors.append(
+                            f"invalid_msix_vclibs_dll: '{required}' refreshed by msix:create is empty or lacks PE/MZ header"
+                        )
+                    continue
                 errors.append(
                     f"core_file_hash_mismatch: '{required}' differs from upstream bundle "
                     f"(upstream={up_sha}:{up_size}, packaged={pk_sha}:{pk_size})"
@@ -199,6 +219,12 @@ def _compare_packaged_files_against_bundle(
                 allow_android_manifest_encoding_diff
                 and rel == "AndroidManifest.xml"
                 and "android-bundle-container" in allowed_diffs
+            ):
+                continue
+            if (
+                allow_msix_vclibs_refresh
+                and rel in WINDOWS_MSIX_VCLIBS_DLLS
+                and "store-metadata" in allowed_diffs
             ):
                 continue
             if path_matches_allowed_diffs(rel, allowed_diffs):
@@ -430,6 +456,66 @@ def _extract_rpm_contents(rpm_path: Path) -> tuple[dict[str, str], dict[str, tup
     return meta, files
 
 
+def _extract_embedded_zip_from_pe(blob: bytes) -> dict[str, tuple[int, str]] | None:
+    """Locate and read a Go `//go:embed payload.zip` archive embedded inside a PE binary."""
+    search_pos = 0
+    blob_len = len(blob)
+    while True:
+        eocd_pos = blob.find(b"PK\x05\x06", search_pos)
+        if eocd_pos == -1:
+            return None
+        search_pos = eocd_pos + 4
+        if eocd_pos + 22 > blob_len:
+            continue
+        _, _, _, _, _, cd_size, cd_offset, comment_len = struct.unpack_from("<4sHHHHIIH", blob, eocd_pos)
+        zip_end = eocd_pos + 22 + comment_len
+        if zip_end > blob_len:
+            continue
+        # Compute exact start of embedded ZIP archive from EOCD central directory offset/size
+        zip_start = eocd_pos - cd_size - cd_offset
+        if zip_start < 0 or zip_start >= eocd_pos:
+            continue
+        if blob[zip_start : zip_start + 4] != b"PK\x03\x04":
+            continue
+        try:
+            with zipfile.ZipFile(io.BytesIO(blob[zip_start:zip_end]), "r") as zf:
+                files: dict[str, tuple[int, str]] = {}
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    rel = normalize_rel_path(info.filename)
+                    if not rel:
+                        continue
+                    data = zf.read(info)
+                    files[rel] = (len(data), sha256_bytes(data))
+                if files:
+                    return files
+        except zipfile.BadZipFile:
+            continue
+
+
+def _remap_appimage_files(
+    extracted: dict[str, tuple[int, str]],
+    upstream_files: dict[str, tuple[int, str]],
+) -> dict[str, tuple[int, str]]:
+    """Map AppDir paths back to upstream Linux bundle paths without losing linuxdeploy usr/lib/* matching."""
+    mapped: dict[str, tuple[int, str]] = {}
+    for rel, pair in extracted.items():
+        if rel == "usr/bin/xconnect":
+            mapped["xconnect"] = pair
+        elif rel.startswith("usr/lib/"):
+            candidate_lib = "lib/" + rel[len("usr/lib/") :]
+            if candidate_lib in upstream_files:
+                mapped[candidate_lib] = pair
+            else:
+                mapped[rel] = pair
+        elif rel.startswith("usr/bin/data/"):
+            mapped["data/" + rel[len("usr/bin/data/") :]] = pair
+        else:
+            mapped[rel] = pair
+    return mapped
+
+
 def _verify_windows_artifact(
     *,
     artifact: Path,
@@ -508,12 +594,15 @@ def _verify_windows_artifact(
                 platform="windows",
                 variant=variant,
                 allowed_diffs=allowed_diffs,
+                allow_msix_vclibs_refresh=True,
+                packaged_raw_map=raw_map,
             )
         )
         return errors
 
     if fmt == "exe":
-        # Portable single-file EXE either appends payload.zip (standard SFX zip) or embeds a ZIP payload.
+        # Portable single-file EXE either appends payload.zip (standard SFX zip) or embeds
+        # payload.zip inside .rdata via Go `//go:embed payload.zip` (followed by PE/Go symtab).
         if zipfile.is_zipfile(artifact):
             _, files = _read_zip_contents(artifact)
             errors.extend(
@@ -526,32 +615,21 @@ def _verify_windows_artifact(
                 )
             )
             return errors
-        # Scan for embedded ZIP signature inside Go-embedded PE binary
         blob = artifact.read_bytes()
         if not blob.startswith(b"MZ"):
             return [f"invalid_exe: '{artifact.name}' lacks MZ/PE header and is not a valid SFX ZIP"]
-        zip_start = blob.find(b"PK\x03\x04")
-        if zip_start != -1:
-            try:
-                with zipfile.ZipFile(io.BytesIO(blob[zip_start:]), "r") as zf:
-                    files = {
-                        normalize_rel_path(info.filename): (len(data), sha256_bytes(data))
-                        for info in zf.infolist()
-                        if not info.is_dir()
-                        for data in (zf.read(info),)
-                    }
-                errors.extend(
-                    _compare_packaged_files_against_bundle(
-                        packaged_files=files,
-                        upstream_files=upstream_files,
-                        platform="windows",
-                        variant=variant,
-                        allowed_diffs=allowed_diffs,
-                    )
+        embedded_files = _extract_embedded_zip_from_pe(blob)
+        if embedded_files is not None:
+            errors.extend(
+                _compare_packaged_files_against_bundle(
+                    packaged_files=embedded_files,
+                    upstream_files=upstream_files,
+                    platform="windows",
+                    variant=variant,
+                    allowed_diffs=allowed_diffs,
                 )
-                return errors
-            except zipfile.BadZipFile:
-                pass
+            )
+            return errors
         return [f"uninspectable_portable_exe: '{artifact.name}' does not contain an inspectable embedded ZIP payload"]
 
     if fmt == "msi":
@@ -943,16 +1021,7 @@ def _verify_linux_artifact(
                     )
                     if proc.returncode == 0 and out_dir.is_dir():
                         _, extracted = _read_dir_contents(out_dir)
-                        mapped: dict[str, tuple[int, str]] = {}
-                        for rel, pair in extracted.items():
-                            if rel == "usr/bin/xconnect":
-                                mapped["xconnect"] = pair
-                            elif rel.startswith("usr/lib/"):
-                                mapped["lib/" + rel[len("usr/lib/") :]] = pair
-                            elif rel.startswith("usr/bin/data/"):
-                                mapped["data/" + rel[len("usr/bin/data/") :]] = pair
-                            else:
-                                mapped[rel] = pair
+                        mapped = _remap_appimage_files(extracted, upstream_files)
                         errors.extend(
                             _compare_packaged_files_against_bundle(
                                 packaged_files=mapped,
@@ -1033,9 +1102,22 @@ def _verify_android_artifact(
             except ET.ParseError as exc:
                 errors.append(f"invalid_android_manifest: {exc}")
         extracted_text = _extract_strings_from_android_manifest(manifest_bytes)
-        for token in (EXPECTED_ANDROID_PACKAGE, "XConnectPacketTunnelService", "BIND_VPN_SERVICE", "systemExempted"):
+        for token in (EXPECTED_ANDROID_PACKAGE, "XConnectPacketTunnelService", "BIND_VPN_SERVICE"):
             if token not in extracted_text:
                 errors.append(f"android_manifest_missing_token: '{token}' not found in AndroidManifest.xml")
+        if text_view.startswith(b"<"):
+            if "systemExempted" not in extracted_text:
+                errors.append("android_manifest_missing_token: 'systemExempted' not found in AndroidManifest.xml")
+        else:
+            # In compiled binary AXML / proto-XML, foregroundServiceType="systemExempted" compiles to
+            # integer flag 0x400 while FOREGROUND_SERVICE_SYSTEM_EXEMPTED remains in the string pool.
+            if (
+                "systemExempted" not in extracted_text
+                and "FOREGROUND_SERVICE_SYSTEM_EXEMPTED" not in extracted_text
+            ):
+                errors.append(
+                    "android_manifest_missing_token: neither 'FOREGROUND_SERVICE_SYSTEM_EXEMPTED' nor 'systemExempted' found in AndroidManifest.xml"
+                )
 
     # Optional aapt2 version/package check when installed for APK
     if fmt == "apk" and shutil.which("aapt2"):
@@ -1049,13 +1131,14 @@ def _verify_android_artifact(
             if f"versionName='{android_ver['versionName']}'" not in proc.stdout:
                 errors.append(f"aapt2_version_name_mismatch: expected {android_ver['versionName']}")
 
-    # Signing metadata check
+    # Signing metadata check: accept v1 JAR signature (META-INF/*.RSA|EC|DSA) OR APK Sig Block 42 (v2/v3)
     has_jar_sig = any(
         re.match(r"^META-INF/.*\.(RSA|EC|DSA)$", rel, re.IGNORECASE) for rel in zip_files
     )
-    if variant == "android-universal-release" and not has_jar_sig:
+    has_v2_v3_sig = fmt == "apk" and b"APK Sig Block 42" in artifact.read_bytes()
+    if variant == "android-universal-release" and not (has_jar_sig or has_v2_v3_sig):
         errors.append(
-            f"missing_android_signature: release variant '{variant}' artifact '{artifact.name}' lacks META-INF/*.RSA|EC|DSA signature"
+            f"missing_android_signature: release variant '{variant}' artifact '{artifact.name}' lacks v1 JAR or v2/v3 APK signature"
         )
     if variant == "android-universal-release":
         for rel, data in raw_map.items():

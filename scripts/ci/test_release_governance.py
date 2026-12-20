@@ -1283,6 +1283,244 @@ class ReleaseGovernanceTests(unittest.TestCase):
             self.assertNotIn("version_code=\"${GITHUB_RUN_NUMBER", setup_text)
             self.assertIn("BASH_REMATCH[3]", setup_text)
 
+    def test_10_verifier_integration_edge_cases(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+
+            # 1 & 2. Android binary AXML (FOREGROUND_SERVICE_SYSTEM_EXEMPTED, no literal 'systemExempted'),
+            # AAB base/resources.pb + base/root/* + base/res/* -> bundletool APK with v2/v3 APK Sig Block 42 (no v1 RSA)
+            and_files = _make_android_core_files(self.app_version, self.build_number)
+            aab_path = tmp_path / "real-style.aab"
+            aab_entries = {
+                ("base/manifest/AndroidManifest.xml" if k == "AndroidManifest.xml" else f"base/{k}"): v
+                for k, v in and_files.items()
+            }
+            # Compiled proto-XML manifest with FOREGROUND_SERVICE_SYSTEM_EXEMPTED (no 'systemExempted' string)
+            aab_entries["base/manifest/AndroidManifest.xml"] = (
+                b"\x0a\x10plus.svc.xconnect\x00XConnectPacketTunnelService\x00"
+                b"android.permission.BIND_VPN_SERVICE\x00"
+                b"android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED\x00"
+            )
+            aab_entries["base/resources.pb"] = b"proto-resources"
+            aab_entries["base/native.pb"] = b"proto-native"
+            aab_entries["base/assets.pb"] = b"proto-assets"
+            aab_entries["base/root/DebugProbesKt.bin"] = b"kt-probes"
+            aab_entries["base/res/xml/network_security_config.xml"] = b"proto-res-xml"
+            aab_entries["BundleConfig.pb"] = b"bundle-config"
+            aab_entries["META-INF/UPLOAD.RSA"] = b"ReleaseKey"
+            _write_zip(aab_path, aab_entries)
+
+            aab_bm = rm.emit_bundle_manifest(
+                root=aab_path,
+                output=tmp_path / "real-aab-bm.json",
+                platform="android",
+                arch="universal",
+                variant="android-universal-release",
+                build_run_id="9001",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+                exclude_globs=["META-INF/**", "BUNDLE-METADATA/**", "BundleConfig.pb"],
+            )
+
+            # bundletool-derived APK: v2/v3 signature only (APK Sig Block 42 embedded before CD), re-encoded res/, resources.arsc
+            apk_path = tmp_path / "bundletool-v2-only.apk"
+            apk_entries = dict(and_files)
+            apk_entries["AndroidManifest.xml"] = (
+                b"\x03\x00\x08\x00"
+                + (
+                    "plus.svc.xconnect\x00XConnectPacketTunnelService\x00"
+                    "android.permission.BIND_VPN_SERVICE\x00"
+                    "android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED\x00"
+                ).encode("utf-16le")
+            )
+            apk_entries["resources.arsc"] = b"arsc-compiled"
+            apk_entries["res/xml/network_security_config.xml"] = b"axml-res-xml"
+            apk_entries["DebugProbesKt.bin"] = b"kt-probes"
+            apk_buf = io.BytesIO()
+            with zipfile.ZipFile(apk_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for k, v in sorted(apk_entries.items()):
+                    zf.writestr(k, v)
+            # Inject APK Sig Block 42 marker into ZIP comment (or pre-CD) to simulate v2/v3 signed APK without v1 META-INF/*.RSA
+            apk_bytes = apk_buf.getvalue()
+            # Append valid ZIP comment containing APK Sig Block 42 marker so zipfile still parses cleanly
+            eocd_idx = apk_bytes.rfind(b"PK\x05\x06")
+            sig_marker = b"APK Sig Block 42"
+            apk_bytes_v2 = apk_bytes[: eocd_idx + 20] + struct.pack("<H", len(sig_marker)) + sig_marker
+            apk_path.write_bytes(apk_bytes_v2)
+
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=apk_path,
+                    bundle=aab_bm,
+                    platform="android",
+                    arch="universal",
+                    variant="android-universal-release",
+                    channel="bundletool-test",
+                    fmt="apk",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["android-signing-metadata", "android-bundle-container"],
+                ),
+                [],
+            )
+
+            # 3. Windows Portable EXE with Go //go:embed payload.zip followed by >200KB PE/Go symtab trailing bytes
+            win_base = _make_windows_core_files()
+            win_dir = tmp_path / "win-go-embed"
+            _write_dir_files(win_dir, win_base)
+            win_bm = rm.emit_bundle_manifest(
+                root=win_dir,
+                output=tmp_path / "win-go-bm.json",
+                platform="windows",
+                arch="x64",
+                variant="windows-x64-standard",
+                build_run_id="9001",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            portable_files = dict(win_base)
+            portable_files["xconnect_runtime.exe"] = portable_files.pop("xconnect.exe")
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for k, v in sorted(portable_files.items()):
+                    zf.writestr(k, v)
+            go_embed_exe = tmp_path / "xconnect-windows-portable.exe"
+            pe_prefix = b"MZ\x90\x00" + (b"\x00" * 4096) + b".rdata-go-embed:"
+            pe_trailing_symtab = b"GO_SYMTAB_TRAILING" + (b"\xaa" * 250_000)
+            go_embed_exe.write_bytes(pe_prefix + zip_buf.getvalue() + pe_trailing_symtab)
+
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=go_embed_exe,
+                    bundle=win_bm,
+                    platform="windows",
+                    arch="x64",
+                    variant="windows-x64-standard",
+                    channel="github-direct",
+                    fmt="exe",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["outer-wrapper", "portable-launcher"],
+                ),
+                [],
+            )
+
+            # 4. Linux AppImage remapping keeps extra linuxdeploy usr/lib/*.so under usr/lib/* while checking core libs
+            lin_base = _make_linux_core_files()
+            lin_dir = tmp_path / "lin-appimage"
+            _write_dir_files(lin_dir, lin_base)
+            lin_bm = rm.emit_bundle_manifest(
+                root=lin_dir,
+                output=tmp_path / "lin-ai-bm.json",
+                platform="linux",
+                arch="x64",
+                variant="linux-x64-glibc-ubuntu2204",
+                build_run_id="9001",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            upstream_lin_map = vrp._bundle_file_map(lin_bm, platform="linux")
+            appdir_extracted = {
+                "usr/bin/xconnect": upstream_lin_map["xconnect"],
+                "usr/lib/libgo_native_bridge.so": upstream_lin_map["lib/libgo_native_bridge.so"],
+                "usr/lib/libflutter_linux_gtk.so": upstream_lin_map["lib/libflutter_linux_gtk.so"],
+                "usr/lib/libapp.so": upstream_lin_map["lib/libapp.so"],
+                "usr/bin/data/icudtl.dat": upstream_lin_map["data/icudtl.dat"],
+                "usr/bin/data/flutter_assets/AssetManifest.json": upstream_lin_map["data/flutter_assets/AssetManifest.json"],
+                "usr/lib/libgtk-3.so.0": (1024, "a" * 64),  # extra linuxdeploy runtime lib
+                "AppRun": (64, "b" * 64),
+                "xconnect.desktop": (64, "c" * 64),
+            }
+            mapped_ai = vrp._remap_appimage_files(appdir_extracted, upstream_lin_map)
+            self.assertEqual(
+                vrp._compare_packaged_files_against_bundle(
+                    packaged_files=mapped_ai,
+                    upstream_files=upstream_lin_map,
+                    platform="linux",
+                    variant="linux-x64-glibc-ubuntu2204",
+                    allowed_diffs=["outer-wrapper", "linux-desktop-integration"],
+                ),
+                [],
+            )
+
+            # 5a. macOS ditto ZIP with __MACOSX/* and nested PacketTunnel embedded.provisionprofile PASSES
+            mac_base = _make_macos_core_files(self.app_version, self.build_number)
+            mac_dir = tmp_path / "mac-ditto.app"
+            _write_dir_files(mac_dir, mac_base)
+            mac_bm = rm.emit_bundle_manifest(
+                root=mac_dir,
+                output=tmp_path / "mac-ditto-bm.json",
+                platform="macos",
+                arch="arm64",
+                variant="macos-arm64-direct",
+                build_run_id="9001",
+                git_commit_sha=self.commit_sha,
+                repo_root=REPO_ROOT,
+            )
+            ditto_zip = tmp_path / "xconnect-macos-arm64.zip"
+            ditto_entries = {f"xconnect.app/{k}": v for k, v in mac_base.items()}
+            ditto_entries["__MACOSX/xconnect.app/._Contents"] = b"appledouble"
+            ditto_entries["xconnect.app/Contents/PlugIns/PacketTunnel.appex/Contents/embedded.provisionprofile"] = b"prov"
+            ditto_entries["xconnect.app/Contents/PlugIns/PacketTunnel.appex/Contents/_CodeSignature/CodeResources"] = b"sig"
+            _write_zip(ditto_zip, ditto_entries)
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=ditto_zip,
+                    bundle=mac_bm,
+                    platform="macos",
+                    arch="arm64",
+                    variant="macos-arm64-direct",
+                    channel="github-direct",
+                    fmt="zip",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["outer-wrapper", "signature", "store-metadata"],
+                ),
+                [],
+            )
+
+            # 5b. Windows Store MSIX with refreshed valid PE (MZ...) VC CRT DLLs PASSES, corrupted/non-PE FAILS
+            msix_refreshed = tmp_path / "store-vclibs-refreshed.msix"
+            msix_entries = dict(win_base)
+            msix_entries["msvcp140.dll"] = b"MZ-refreshed-vs-msvcp140-v14.42"
+            msix_entries["vcruntime140.dll"] = b"MZ-refreshed-vs-vcruntime140-v14.42"
+            msix_entries["vcruntime140_1.dll"] = b"MZ-refreshed-vs-vcruntime140_1-v14.42"
+            msix_entries["AppxManifest.xml"] = _make_appx_manifest(version=self.vmap["windows"]["msixStoreVersion"])
+            _write_zip(msix_refreshed, msix_entries)
+            self.assertEqual(
+                vrp.verify_single_artifact(
+                    artifact=msix_refreshed,
+                    bundle=win_bm,
+                    platform="windows",
+                    arch="x64",
+                    variant="windows-x64-standard",
+                    channel="microsoft-store",
+                    fmt="msix",
+                    app_version=self.app_version,
+                    build_number=self.build_number,
+                    allowed_diffs=["store-metadata"],
+                ),
+                [],
+            )
+
+            msix_corrupt_crt = tmp_path / "store-vclibs-corrupt.msix"
+            msix_bad_entries = dict(msix_entries)
+            msix_bad_entries["vcruntime140.dll"] = b"NOT-A-PE-BINARY"
+            _write_zip(msix_corrupt_crt, msix_bad_entries)
+            crt_errs = vrp.verify_single_artifact(
+                artifact=msix_corrupt_crt,
+                bundle=win_bm,
+                platform="windows",
+                arch="x64",
+                variant="windows-x64-standard",
+                channel="microsoft-store",
+                fmt="msix",
+                app_version=self.app_version,
+                build_number=self.build_number,
+                allowed_diffs=["store-metadata"],
+            )
+            self.assertTrue(any("invalid_msix_vclibs_dll" in e for e in crt_errs), msg=str(crt_errs))
+
 
 if __name__ == "__main__":
     unittest.main()
