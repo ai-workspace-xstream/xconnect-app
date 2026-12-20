@@ -11,8 +11,16 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sys
 from typing import Any
 from urllib.parse import quote
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from release_governance_spec import is_formal_release  # noqa: E402
+from release_manifest import _commits_compatible, check_immutability  # noqa: E402
 
 
 PLATFORM_ORDER: list[tuple[str, str, str, str]] = [
@@ -100,6 +108,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--published-at", default="")
     parser.add_argument("--workflow-run-url", default="")
     parser.add_argument("--existing-matrix", default="")
+    parser.add_argument("--release-manifest", default="")
     parser.add_argument("--cn-synced", default="true")
     parser.add_argument("--global-synced", default="true")
     parser.add_argument("--history-limit", type=int, default=10)
@@ -141,14 +150,48 @@ def load_existing_matrix(path_str: str, product: str) -> dict[str, Any]:
     }
 
 
+def _resolve_release_manifest_path(args: argparse.Namespace, artifacts_dir: Path) -> Path | None:
+    explicit = getattr(args, "release_manifest", "").strip()
+    if explicit:
+        path = Path(explicit)
+        if not path.is_file():
+            raise ValueError(f"Specified --release-manifest not found: {path}")
+        return path
+    candidate = artifacts_dir / "release-manifest.json"
+    if candidate.is_file():
+        return candidate
+    return None
+
+
 def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
     artifacts_dir = Path(args.artifacts_dir)
     output_dir = Path(args.output_dir)
     prefix = f"/releases/{args.product}/{args.tag}"
     tag_dir = output_dir / "releases" / args.product / args.tag
     channels_dir = output_dir / "releases" / args.product / "channels"
-    tag_dir.mkdir(parents=True, exist_ok=True)
-    channels_dir.mkdir(parents=True, exist_ok=True)
+
+    existing = load_existing_matrix(args.existing_matrix, args.product)
+    manifest_path = _resolve_release_manifest_path(args, artifacts_dir)
+    manifest_doc: dict[str, Any] | None = None
+    manifest_artifacts_by_name: dict[str, dict[str, Any]] = {}
+    if manifest_path is not None:
+        manifest_doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if str(manifest_doc.get("releaseTag", "")) != args.tag:
+            raise ValueError(
+                f"release-manifest.json releaseTag '{manifest_doc.get('releaseTag')}' != --tag '{args.tag}'"
+            )
+        if str(manifest_doc.get("appVersion", "")) != args.version or str(manifest_doc.get("buildNumber", "")) != str(args.build_number):
+            raise ValueError(
+                f"release-manifest.json version {manifest_doc.get('appVersion')}+{manifest_doc.get('buildNumber')} "
+                f"!= {args.version}+{args.build_number}"
+            )
+        if args.commit_sha and not _commits_compatible(str(manifest_doc.get("gitCommitSha", "")), args.commit_sha):
+            raise ValueError(
+                f"release-manifest.json gitCommitSha '{manifest_doc.get('gitCommitSha')}' != --commit-sha '{args.commit_sha}'"
+            )
+        for art in manifest_doc.get("artifacts") or []:
+            if isinstance(art, dict) and art.get("name"):
+                manifest_artifacts_by_name[str(art["name"])] = art
 
     published_at = args.published_at.strip() or datetime.now(timezone.utc).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
@@ -156,20 +199,53 @@ def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
     release_url = f"https://github.com/{args.repo}/releases/tag/{quote(args.tag)}"
     download_base = f"https://github.com/{args.repo}/releases/download/{quote(args.tag)}"
 
+    staged_candidates: list[tuple[Path, PackageClassification, str, int]] = []
+    for src in collect_artifacts(artifacts_dir):
+        classification = classify_artifact(src.name)
+        if classification is None:
+            continue
+        digest = sha256_file(src)
+        size = src.stat().st_size
+        if manifest_doc is not None:
+            m_art = manifest_artifacts_by_name.get(src.name)
+            if m_art is None:
+                raise ValueError(f"Artifact '{src.name}' is missing from release-manifest.json")
+            if str(m_art.get("sha256", "")).lower() != digest or int(m_art.get("size", -1)) != size:
+                raise ValueError(
+                    f"Artifact '{src.name}' hash/size ({digest}:{size}) differs from release-manifest.json "
+                    f"({m_art.get('sha256')}:{m_art.get('size')})"
+                )
+        staged_candidates.append((src, classification, digest, size))
+
+    # Enforce formal release immutability before writing any output files
+    candidate_manifest_view = {
+        "releaseTag": args.tag,
+        "releaseChannel": args.channel,
+        "formalRelease": is_formal_release(args.tag, args.channel),
+        "gitCommitSha": (manifest_doc.get("gitCommitSha") if manifest_doc else args.commit_sha) or "",
+        "appVersion": args.version,
+        "buildNumber": str(args.build_number),
+        "artifacts": [
+            {"name": src.name, "sha256": digest, "size": size}
+            for src, _, digest, size in staged_candidates
+        ],
+    }
+    immutability_errors = check_immutability(candidate_manifest_view, existing_matrix=existing)
+    if immutability_errors:
+        raise ValueError("; ".join(immutability_errors))
+
+    tag_dir.mkdir(parents=True, exist_ok=True)
+    channels_dir.mkdir(parents=True, exist_ok=True)
+
     platform_packages: dict[str, list[tuple[int, dict[str, Any]]]] = {
         pid: [] for pid, *_ in PLATFORM_ORDER
     }
     checksum_lines: list[str] = []
 
-    for src in collect_artifacts(artifacts_dir):
-        classification = classify_artifact(src.name)
-        if classification is None:
-            continue
+    for src, classification, digest, size in staged_candidates:
         dest = tag_dir / src.name
         if src.resolve() != dest.resolve():
             shutil.copy2(src, dest)
-        digest = sha256_file(dest)
-        size = dest.stat().st_size
         checksum_lines.append(f"{digest}  {src.name}")
         pkg = {
             "name": src.name,
@@ -183,6 +259,11 @@ def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
             "githubUrl": f"{download_base}/{quote(src.name)}",
         }
         platform_packages[classification.platform].append((classification.order, pkg))
+
+    if manifest_path is not None:
+        dest_manifest = tag_dir / "release-manifest.json"
+        if manifest_path.resolve() != dest_manifest.resolve():
+            shutil.copy2(manifest_path, dest_manifest)
 
     (tag_dir / "SHA256SUMS.txt").write_text(
         "\n".join(checksum_lines) + ("\n" if checksum_lines else ""),
@@ -219,13 +300,14 @@ def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
         },
         "platforms": platforms,
     }
+    if manifest_path is not None:
+        entry["manifestPath"] = f"{prefix}/release-manifest.json"
 
     (tag_dir / "matrix.json").write_text(
         json.dumps(entry, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
 
-    existing = load_existing_matrix(args.existing_matrix, args.product)
     channels = {
         "stable": existing.get("channels", {}).get("stable"),
         "latest": existing.get("channels", {}).get("latest"),
@@ -243,14 +325,17 @@ def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
             encoding="utf-8",
         )
 
-    history_item = {
+    history_item: dict[str, Any] = {
         "tag": args.tag,
         "version": args.version,
         "buildNumber": str(args.build_number),
         "channel": args.channel,
+        "commitSha": args.commit_sha,
         "publishedAt": published_at,
         "matrixPath": f"{prefix}/matrix.json",
     }
+    if manifest_path is not None:
+        history_item["manifestPath"] = f"{prefix}/release-manifest.json"
     prev_history = [
         item
         for item in (existing.get("history") or [])
@@ -275,7 +360,11 @@ def build_release_matrix(args: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> None:
     args = parse_args()
-    build_release_matrix(args)
+    try:
+        build_release_matrix(args)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

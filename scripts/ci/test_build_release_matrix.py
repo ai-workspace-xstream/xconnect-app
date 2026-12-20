@@ -175,6 +175,72 @@ class BuildReleaseMatrixTests(unittest.TestCase):
             self.assertIn("/releases/download/latest-999-33947f3/app-release.apk", rows["Android"])
             self.assertIn("/releases/download/latest-999-33947f3/xconnect.ipa", rows["iOS"])
 
+    def test_blocks_formal_release_overwrite_from_different_commit_or_tampered_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            artifacts = tmp_path / "artifacts"
+            out_dir = tmp_path / "out"
+            self._create_sample_artifacts(artifacts)
+
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).parent / "build_release_matrix.py"),
+                    "--artifacts-dir",
+                    str(artifacts),
+                    "--output-dir",
+                    str(out_dir),
+                    "--tag",
+                    "v1.1.8",
+                    "--version",
+                    "1.1.1",
+                    "--build-number",
+                    "8",
+                    "--msi-version",
+                    "1.1.8",
+                    "--channel",
+                    "stable",
+                    "--commit-sha",
+                    "aaaa111",
+                ],
+                check=True,
+            )
+
+            existing = out_dir / "releases/xconnect/release-matrix.json"
+            existing_copy = tmp_path / "existing.json"
+            existing_copy.write_text(existing.read_text(encoding="utf-8"), encoding="utf-8")
+
+            # Attempt to republish formal v1.1.8 from a different commit -> must fail closed
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).parent / "build_release_matrix.py"),
+                    "--artifacts-dir",
+                    str(artifacts),
+                    "--output-dir",
+                    str(out_dir),
+                    "--tag",
+                    "v1.1.8",
+                    "--version",
+                    "1.1.1",
+                    "--build-number",
+                    "8",
+                    "--msi-version",
+                    "1.1.8",
+                    "--channel",
+                    "stable",
+                    "--commit-sha",
+                    "bbbb222",
+                    "--existing-matrix",
+                    str(existing_copy),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("different_commit_same_version", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,14 @@ channel="${RELEASE_CHANNEL:-latest}"
 commit_sha="${COMMIT_SHA:-}"
 workflow_run_url="${WORKFLOW_RUN_URL:-}"
 require_mirror_sync="${REQUIRE_MIRROR_SYNC:-false}"
+release_manifest="${RELEASE_MANIFEST:-}"
+verify_distribution_consistency="${VERIFY_DISTRIBUTION_CONSISTENCY:-true}"
+verify_github_release="${VERIFY_GITHUB_RELEASE:-true}"
+consistency_report="${CONSISTENCY_REPORT_JSON:-${staging_dir}/distribution-consistency-report.json}"
+
+if [[ -z "$release_manifest" && -f "${artifacts_dir}/release-manifest.json" ]]; then
+  release_manifest="${artifacts_dir}/release-manifest.json"
+fi
 
 cn_enabled="false"
 global_enabled="false"
@@ -39,22 +47,53 @@ for candidate in \
   rm -f "$existing_matrix"
 done
 
+existing_tag_manifest="/tmp/${product}-existing-tag-manifest.json"
+rm -f "$existing_tag_manifest"
+for candidate in \
+  "https://dl.svc.plus/releases/${product}/${tag}/release-manifest.json" \
+  "https://cn-dl.svc.plus/releases/${product}/${tag}/release-manifest.json"; do
+  if curl -fsSL --max-time 10 "$candidate" -o "$existing_tag_manifest" 2>/dev/null; then
+    break
+  fi
+  rm -f "$existing_tag_manifest"
+done
+
+if [[ -n "$release_manifest" && -f "$release_manifest" ]]; then
+  validate_args=(
+    python3 scripts/ci/release_manifest.py validate
+    --manifest "$release_manifest"
+  )
+  if [[ -f "$existing_tag_manifest" ]]; then
+    validate_args+=(--existing-manifest "$existing_tag_manifest")
+  fi
+  if [[ -f "$existing_matrix" ]]; then
+    validate_args+=(--existing-matrix "$existing_matrix")
+  fi
+  "${validate_args[@]}"
+fi
+
 rm -rf "$staging_dir"
-python3 scripts/ci/build_release_matrix.py \
-  --artifacts-dir "$artifacts_dir" \
-  --output-dir "$staging_dir" \
-  --repo "$repo" \
-  --product "$product" \
-  --tag "$tag" \
-  --version "$app_version" \
-  --build-number "$build_number" \
-  --msi-version "$msi_version" \
-  --channel "$channel" \
-  --commit-sha "$commit_sha" \
-  --workflow-run-url "$workflow_run_url" \
-  --existing-matrix "${existing_matrix}" \
-  --cn-synced "$cn_enabled" \
+matrix_cmd=(
+  python3 scripts/ci/build_release_matrix.py
+  --artifacts-dir "$artifacts_dir"
+  --output-dir "$staging_dir"
+  --repo "$repo"
+  --product "$product"
+  --tag "$tag"
+  --version "$app_version"
+  --build-number "$build_number"
+  --msi-version "$msi_version"
+  --channel "$channel"
+  --commit-sha "$commit_sha"
+  --workflow-run-url "$workflow_run_url"
+  --existing-matrix "${existing_matrix}"
+  --cn-synced "$cn_enabled"
   --global-synced "$global_enabled"
+)
+if [[ -n "$release_manifest" && -f "$release_manifest" ]]; then
+  matrix_cmd+=(--release-manifest "$release_manifest")
+fi
+"${matrix_cmd[@]}"
 
 tag_root="${staging_dir}/releases/${product}/${tag}"
 rel_root="releases/${product}"
@@ -157,4 +196,34 @@ if [[ "$global_enabled" == "true" ]]; then
   curl -fsSI "https://dl.svc.plus/${rel_root}/release-matrix.json" >/dev/null
 else
   echo "::warning title=Global R2 Mirror::Cloudflare R2 credentials unavailable; skipped dl.svc.plus mirror sync."
+fi
+
+if [[ "$verify_distribution_consistency" == "true" && -n "$release_manifest" && -f "$release_manifest" ]]; then
+  consistency_cmd=(
+    python3 scripts/ci/verify_distribution_consistency.py
+    --manifest "$release_manifest"
+    --repo "$repo"
+    --tag "$tag"
+    --report-json "$consistency_report"
+  )
+  has_consistency_target="false"
+  if [[ "$global_enabled" == "true" ]]; then
+    consistency_cmd+=(--mirror "global=https://dl.svc.plus/${rel_root}")
+    consistency_cmd+=(--site-matrix-url "https://dl.svc.plus/${rel_root}/release-matrix.json")
+    has_consistency_target="true"
+  fi
+  if [[ "$cn_enabled" == "true" ]]; then
+    consistency_cmd+=(--mirror "cn=https://${OSS_CDN_DOMAIN:-cn-dl.svc.plus}/${rel_root}")
+    has_consistency_target="true"
+  fi
+  if [[ "$verify_github_release" == "true" ]]; then
+    consistency_cmd+=(--github-release-base "https://github.com/${repo}/releases/download/${tag}")
+    if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+      consistency_cmd+=(--github-token "${GITHUB_TOKEN}")
+    fi
+    has_consistency_target="true"
+  fi
+  if [[ "$has_consistency_target" == "true" ]]; then
+    "${consistency_cmd[@]}"
+  fi
 fi

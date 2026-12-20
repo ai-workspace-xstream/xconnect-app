@@ -53,9 +53,13 @@ case "$platform" in
 
     flutter_bin="$(command -v flutter)"
     flutter_root="$(dirname "$(dirname "$flutter_bin")")"
-    app_version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1)"
-    app_version="${app_version%%+*}"
-    version_code="${GITHUB_RUN_NUMBER:-1}"
+    pubspec_version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1)"
+    if [[ ! "$pubspec_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\+([0-9]+))?$ ]]; then
+      echo "Invalid pubspec version in pubspec.yaml: ${pubspec_version:-<empty>}" >&2
+      exit 1
+    fi
+    app_version="${BASH_REMATCH[1]}"
+    version_code="${BASH_REMATCH[3]:-1}"
 
     cat > android/local.properties <<EOF
 sdk.dir=$ANDROID_SDK_ROOT
