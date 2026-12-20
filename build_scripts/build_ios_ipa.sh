@@ -239,6 +239,7 @@ if [[ "$NO_CODESIGN" == "1" ]]; then
   xconnect_record_artifact_provenance \
     "$ROOT_DIR" "$IPA_PATH" "$PAYLOAD_MANIFEST" "sideload" "ipa" "${IPA_PATH}.provenance.json" \
     --allowed-diff "outer-wrapper" \
+    --allowed-diff "signature" \
     --meta "signingMode=unsigned-sideload" \
     --meta "appStoreSubmittable=false"
 
@@ -252,6 +253,7 @@ if [[ "$NO_CODESIGN" == "1" ]]; then
     xconnect_record_artifact_provenance \
       "$ROOT_DIR" "$APP_ZIP_PATH" "$PAYLOAD_MANIFEST" "sideload" "app.zip" "${APP_ZIP_PATH}.provenance.json" \
       --allowed-diff "outer-wrapper" \
+      --allowed-diff "signature" \
       --meta "signingMode=unsigned-sideload" \
       --meta "appStoreSubmittable=false"
   fi
