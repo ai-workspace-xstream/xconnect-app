@@ -9,6 +9,10 @@ if [[ ! -f "$DIR/libXray/go.mod" ]]; then
   exit 1
 fi
 
+if [[ -f "$DIR/scripts/ci/check_libxray_contract.sh" ]]; then
+  bash "$DIR/scripts/ci/check_libxray_contract.sh"
+fi
+
 cd "$DIR/go_core"
 
 # The Windows bridge requires cgo. Prefer a user-provided compiler, then
@@ -43,3 +47,10 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -mod=readonly \
 	-buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" \
   -o ../bindings/xconnect-core.exe \
   ./cmd/xconnect-core
+
+for built_file in ../bindings/libgo_native_bridge.dll ../bindings/xconnect-core.exe; do
+  if [[ ! -s "$built_file" ]]; then
+    echo "Expected Windows native artifact missing or empty: $built_file" >&2
+    exit 1
+  fi
+done

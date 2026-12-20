@@ -1,28 +1,33 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-# 基础目录
+# Base directory
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 bash "$DIR/scripts/ci/check_libxray_contract.sh"
 cd "$DIR/go_core"
 
-# 检查托盘依赖
+# Check tray dependency
 if ! pkg-config --exists ayatana-appindicator3-0.1 2>/dev/null; then
   echo "Missing libayatana-appindicator3-dev (or libappindicator3-dev)" >&2
   echo "Install it via your package manager to enable tray support" >&2
 fi
 
-# 默认目标架构
+# Target architecture (default amd64)
 GOOS=linux
-GOARCH=amd64
+REQUESTED_ARCH="${ARCH:-${GOARCH:-amd64}}"
+case "$REQUESTED_ARCH" in
+  x64|amd64|x86_64) GOARCH=amd64 ;;
+  arm64|aarch64) GOARCH=arm64 ;;
+  *)
+    echo "Unsupported Linux architecture: $REQUESTED_ARCH" >&2
+    exit 1
+    ;;
+esac
 
-# 输出路径：Flutter 预期位置 & 打包预期位置
+# Output path expected by Flutter CMake install rules
 FLUTTER_LIB_DIR="$DIR/linux/lib"
-
-# 确保输出目录都存在
 mkdir -p "$FLUTTER_LIB_DIR"
 
-# 启用CGO
 export CGO_ENABLED=1
 
 # Detect the Flutter clang toolchain unless the caller selected one explicitly.
@@ -40,8 +45,8 @@ if [ -z "${CC:-}" ] || [ -z "${CXX:-}" ]; then
   fi
 fi
 
-: "${CC:=$(command -v clang)}"
-: "${CXX:=$(command -v clang++)}"
+: "${CC:=$(command -v clang || true)}"
+: "${CXX:=$(command -v clang++ || true)}"
 
 if [ -z "$CC" ] || [ -z "$CXX" ]; then
   echo "clang/clang++ are required" >&2
@@ -51,12 +56,19 @@ fi
 export CC
 export CXX
 
-echo ">>> Building Go shared library"
+echo ">>> Building Go shared library (linux/${GOARCH})"
 go mod download
-CC=$CC GOOS=$GOOS GOARCH=$GOARCH go build \
+CC="$CC" GOOS="$GOOS" GOARCH="$GOARCH" go build \
+  -mod=readonly \
+  -buildvcs=false \
   -trimpath \
   -ldflags="-s -w" \
   -buildmode=c-shared \
   -o "$FLUTTER_LIB_DIR/libgo_native_bridge.so"
+
+if [[ ! -s "$FLUTTER_LIB_DIR/libgo_native_bridge.so" ]]; then
+  echo "Expected Linux Go bridge missing or empty: $FLUTTER_LIB_DIR/libgo_native_bridge.so" >&2
+  exit 1
+fi
 
 echo ">>> Build complete: $FLUTTER_LIB_DIR/libgo_native_bridge.so"
