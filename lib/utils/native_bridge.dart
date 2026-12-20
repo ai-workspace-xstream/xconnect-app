@@ -478,13 +478,12 @@ class NativeBridge {
         if (!_useFfi) return '启动失败: FFI 不可用';
         final stopped = await _stopNodeForTunnelInternal();
         if (!isStopAccepted(stopped)) return '启动失败: $stopped';
-        final config = routingConfig ??
-            (jsonDecode(await File(runtimeConfigPath).readAsString())
-                as Map<String, dynamic>);
-        final pinning =
-            await TunnelEndpointResolver(allowIpv6: true).pinOutboundEndpoints(
-          config,
-        );
+        final runtimeJson = routingConfig == null
+            ? await File(runtimeConfigPath).readAsString()
+            : jsonEncode(routingConfig);
+        final config = jsonDecode(runtimeJson) as Map<String, dynamic>;
+        final pinning = await TunnelEndpointResolver(allowIpv6: true)
+            .pinOutboundEndpoints(config);
         if (pinning.failures.isNotEmpty) {
           throw _TunnelEndpointPinningException(pinning.failures);
         }
