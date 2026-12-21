@@ -425,33 +425,72 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 32),
-              Icon(Icons.account_circle, size: 80, color: xc.brand),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: xc.cardBackground,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: xc.cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundColor: xc.brandMuted,
+                      child:
+                          Icon(Icons.person_outline, size: 24, color: xc.brand),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _sessionManager.currentUser.value ?? '',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  color: cs.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _sessionManager.baseUrl.value,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: xc.mutedText,
+                                    ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
-              Text(
-                _sessionManager.currentUser.value ?? '',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(color: cs.onSurface),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _sessionManager.baseUrl.value,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 24),
 
               if (Platform.isIOS &&
                   _sessionManager.baseUrl.value ==
-                      SessionManager.defaultWorkspaceEndpoint)
+                      SessionManager.defaultWorkspaceEndpoint) ...[
                 ApplePlans(
-                  key: ValueKey(_sessionManager.currentUser.value),
+                  key: ValueKey(
+                    '${_sessionManager.currentUser.value}:${_sessionManager.sessionToken?.hashCode ?? 0}',
+                  ),
                   onSynced: () {
                     _refreshUsage();
                     unawaited(_syncService.syncNow());
                   },
+                  onReauthenticate: _reauthenticate,
                 ),
+                const SizedBox(height: 16),
+              ],
               // Sync status card
               _buildSyncStatusCard(context),
               ValueListenableBuilder<bool>(

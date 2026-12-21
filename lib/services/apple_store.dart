@@ -2,12 +2,23 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+class AppleStoreException implements Exception {
+  const AppleStoreException(this.code, {this.statusCode});
+  final String code;
+  final int? statusCode;
+}
+
 class AppleStore {
   AppleStore(this.client, this.root, this.headers);
   final http.Client client;
   final Uri root;
   final Map<String, String> headers;
   static const channel = MethodChannel('plus.svc.xconnect/apple');
+  static const _fatalSyncCodes = {
+    'appleSessionExpired',
+    'appleReadOnly',
+    'appleAccountMismatch',
+  };
   static const plans = {
     'plus.svc.xconnect.plusgo.monthly': 'PLUS',
     'plus.svc.xconnect.plus.monthly': 'PLUS-MONTHLY-2026',
@@ -15,6 +26,11 @@ class AppleStore {
   };
   static final uuid =
       RegExp(r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$');
+
+  static Future<bool> manageSubscriptions() async {
+    return await channel.invokeMethod<bool>('manageSubscriptions') == true;
+  }
+
   Future<http.Response> _send(String action, [String? signed]) async {
     final request =
         http.Request(signed == null ? 'GET' : 'POST', root.resolve(action))
@@ -28,7 +44,29 @@ class AppleStore {
         .send(request)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) throw const FormatException();
+    if (response.statusCode == 401) {
+      throw const AppleStoreException('appleSessionExpired', statusCode: 401);
+    }
+    if (response.statusCode == 403) {
+      String? errorCode;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          errorCode = decoded['error'] as String?;
+        }
+      } catch (_) {}
+      if (errorCode == 'read_only_account') {
+        throw const AppleStoreException('appleReadOnly', statusCode: 403);
+      }
+      if (errorCode == 'invalid_claim') {
+        throw const AppleStoreException('appleAccountMismatch',
+            statusCode: 403);
+      }
+      throw const AppleStoreException('appleError', statusCode: 403);
+    }
+    if (response.statusCode != 200) {
+      throw AppleStoreException('appleError', statusCode: response.statusCode);
+    }
     return response;
   }
 
@@ -60,6 +98,7 @@ class AppleStore {
     });
     if (result == 'pending') return 'applePending';
     if (result == 'cancelled') return 'appleCancelled';
+    if (result == 'accountMismatch') return 'appleAccountMismatch';
     if ((result as List).isEmpty) return 'appleEmpty';
     var failed = false;
     for (final row in result) {
@@ -71,6 +110,9 @@ class AppleStore {
             true) {
           failed = true;
         }
+      } on AppleStoreException catch (e) {
+        if (_fatalSyncCodes.contains(e.code)) return e.code;
+        failed = true;
       } catch (_) {
         failed = true;
       }

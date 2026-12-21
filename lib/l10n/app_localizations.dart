@@ -8,6 +8,23 @@ class AppLocalizations {
     'en': {
       'applePlans':
           'Optional monthly plans renew automatically until cancelled. Self-hosted connections remain free.',
+      'applePlansTitle': 'Subscription',
+      'appleBoundAccount': 'Linked to current account',
+      'appleActivePlan': 'Active',
+      'appleSubscribeCta': 'Subscribe',
+      'appleSwitchPlanCta': 'Switch Plan',
+      'appleRecommended': 'Popular',
+      'appleSessionExpired':
+          'Session expired. Sign in again to load or link Apple subscriptions.',
+      'appleAccountMismatch':
+          'This Apple subscription is linked to another XConnect account. Switch to the original account before restoring.',
+      'appleReadOnly':
+          'This demo account cannot purchase or link subscriptions.',
+      'appleAutoRenewNotice':
+          'Auto-renews monthly until cancelled in Apple Subscriptions. Self-hosted connections remain free.',
+      'applePlanSpecPlusGo': '30 GB monthly',
+      'applePlanSpecPlus': '60 GB monthly',
+      'applePlanSpecPro': '60 GB + 30 GB high-speed',
       'appleMonth': ' / month',
       'appleReload': 'Reload plans',
       'appleRestore': 'Restore purchases',
@@ -716,6 +733,19 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
     },
     'zh': {
       'applePlans': '月订阅可选，取消前按月自动续费。自建连接始终免费。',
+      'applePlansTitle': '会员订阅',
+      'appleBoundAccount': '已绑定当前账号',
+      'appleActivePlan': '当前套餐',
+      'appleSubscribeCta': '立即订阅',
+      'appleSwitchPlanCta': '切换套餐',
+      'appleRecommended': '推荐',
+      'appleSessionExpired': '账号会话已失效，请重新登录后查看或绑定 Apple 订阅。',
+      'appleAccountMismatch': '此 Apple 订阅已绑定到其他 XConnect 账号，请切换到原账号后再点“恢复购买”。',
+      'appleReadOnly': '当前演示账号为只读账号，无法购买或绑定订阅。',
+      'appleAutoRenewNotice': '按月自动续费，可随时在 Apple 订阅设置中取消。自建连接始终免费。',
+      'applePlanSpecPlusGo': '每月 30 GB 常规流量',
+      'applePlanSpecPlus': '每月 60 GB 常规流量',
+      'applePlanSpecPro': '每月 60 GB + 30 GB 高速流量',
       'appleMonth': ' / 月',
       'appleReload': '重新加载套餐',
       'appleRestore': '恢复购买',
