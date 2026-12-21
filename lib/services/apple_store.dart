@@ -67,8 +67,10 @@ class AppleStore {
         final signed = row['jws'] as String;
         if (signed.split('.').length != 3) throw const FormatException();
         await _send('sync', signed);
-        if (await channel.invokeMethod<bool>('finish', {'jws': signed}) != true)
+        if (await channel.invokeMethod<bool>('finish', {'jws': signed}) !=
+            true) {
           failed = true;
+        }
       } catch (_) {
         failed = true;
       }
