@@ -536,19 +536,21 @@ class AppLocalizations {
       'renewHelp':
           'Your subscription has expired, so real-time sync is unavailable. Renew your plan, then sync your connections.',
       'renewBrowser':
-          'Manage your plan at https://xconnect.svc.plus/panel/subscription in a browser, then sync your connections.',
+          'Manage or restore your subscription on the Account page or in Apple Subscriptions, then sync your connections.',
       'syncUnavailablePlanHint':
           'Retry sync. If your plan has expired, renew it in the subscription panel and sync again.',
       'syncUnavailableBrowserHint':
-          'Retry sync. Check your plan at https://xconnect.svc.plus/panel/subscription and renew if needed.',
+          'Retry sync. Check your subscription or restore purchases on the Account page, or manage it in Apple Subscriptions.',
       'accountUnavailableTitle': 'Traffic allowance unavailable',
       'accountUnavailablePanelDesc':
           'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Visit the subscription panel to check or manage your plan.',
       'accountUnavailableInfoDesc':
-          'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Please check or manage your workspace account in a browser at https://xconnect.svc.plus/panel/subscription.',
+          'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Check your plan, subscribe, or restore purchases on the Account page, or manage it in Apple Subscriptions.',
       'accountOpenSubscriptionPanel': 'Open Subscription Panel',
       'accountDeletionBody':
           'Submitting a deletion request disables access to this account and signs you out. Your request will be pending while it is processed. Connection configurations saved on this device are kept.',
+      'accountDeletionAppleSubscriptionNotice':
+          'Deleting your XConnect account does not automatically cancel an active Apple App Store subscription. To avoid future charges, cancel it in Settings → Apple Account → Subscriptions.',
       'accountDeletionUseEmail': 'Use email code for a passwordless account',
       'accountDeletionSendEmail': 'Send email code',
       'accountDeletionEmailCode': 'Email verification code',
@@ -1157,19 +1159,19 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'expiredStatus': '订阅已到期',
       'renewPlan': '前往续订',
       'renewHelp': '订阅到期后，实时同步暂不可用。请续订后在连接器中重新同步节点。',
-      'renewBrowser':
-          '请在浏览器中访问 https://xconnect.svc.plus/panel/subscription 管理订阅，完成后在连接器中重新同步节点。',
+      'renewBrowser': '请在「账号」页面或 Apple「订阅」中管理或恢复订阅，完成后重新同步连接。',
       'syncUnavailablePlanHint': '请重试同步。如订阅已到期，请前往订阅管理续订后重新同步。',
-      'syncUnavailableBrowserHint':
-          '请重试同步。可在浏览器访问 https://xconnect.svc.plus/panel/subscription 查看订阅，按需续费。',
+      'syncUnavailableBrowserHint': '请重试同步。可在「账号」页面查看订阅或恢复购买，或在 Apple「订阅」中管理。',
       'accountUnavailableTitle': '流量额度不可用',
       'accountUnavailablePanelDesc':
           '由于流量额度已用尽或暂停，工作区服务暂不可用。请前往订阅管理页面查看或处理您的订阅状态。',
       'accountUnavailableInfoDesc':
-          '由于流量额度已用尽或暂停，工作区服务暂不可用。请使用浏览器访问 https://xconnect.svc.plus/panel/subscription 查看或管理您的工作区订阅。',
+          '由于流量额度已用尽或暂停，工作区服务暂不可用。请在「账号」页面查看、订阅或恢复购买，或在 Apple「订阅」中管理。',
       'accountOpenSubscriptionPanel': '前往订阅管理',
       'accountDeletionBody':
           '提交删除申请后，此账号将无法访问，你将退出登录。申请将在处理期间显示为待处理。本机已保存的连接配置会保留。',
+      'accountDeletionAppleSubscriptionNotice':
+          '删除 XConnect 账号不会自动取消生效中的 Apple App Store 订阅。为避免后续扣费，请前往设备「设置 → Apple 账户 → 订阅」手动取消。',
       'accountDeletionUseEmail': '无密码账号使用邮箱验证码',
       'accountDeletionSendEmail': '发送邮箱验证码',
       'accountDeletionEmailCode': '邮箱验证码',

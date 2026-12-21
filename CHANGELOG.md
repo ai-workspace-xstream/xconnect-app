@@ -1,6 +1,10 @@
 # Unreleased
 
-- Add optional iOS monthly plans and Restore Purchases in Account. Self-hosted profiles remain free.
+## 1.2.0+30
+
+- Add account-bound iOS StoreKit 2 monthly subscriptions, Restore Purchases, and unfinished transaction recovery in Account. Self-hosted profiles remain free.
+- Remove external web subscription URL references from iOS non-external-link localization fallbacks (§3.1.1) and direct users to the Account page or Apple Subscriptions.
+- Show an Apple App Store subscription cancellation notice in the account deletion dialog (§5.1.1(v)).
 
 - Unify five-platform release governance across Windows, macOS, Linux, iOS, and Android: converge duplicate tag/MSIX workflows onto a single canonical `build-and-release.yml` pipeline, share one immutable compiled runtime per platform × arch × variant across package formats, enforce canonical `release-manifest.json` provenance and immutability gates before publishing, verify post-mirror downloaded artifact SHA-256 consistency across GitHub Releases, OSS, and R2, and document the distribution matrix and acceptance record in `docs/release-unification-matrix.md`.
 

@@ -6,7 +6,60 @@ import 'package:xconnect/services/account_deletion_service.dart';
 import 'package:xconnect/services/session/session_manager.dart';
 import 'package:xconnect/widgets/account_deletion_dialog.dart';
 
+class _FakeAccountDeletionSession implements AccountDeletionSession {
+  @override
+  bool get isCurrent => true;
+
+  @override
+  Future<void> logoutIfCurrent() async {}
+
+  @override
+  AccountDeletionService service() => throw UnimplementedError();
+}
+
 void main() {
+  testWidgets(
+    'shows Apple subscription cancellation notice when enabled',
+    (tester) async {
+      final notice = AppLocalizations(const Locale('en'))
+          .get('accountDeletionAppleSubscriptionNotice');
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppLocalizations.delegate],
+          home: Scaffold(
+            body: AccountDeletionDialog(
+              session: _FakeAccountDeletionSession(),
+              showAppleSubscriptionNotice: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(notice), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'hides Apple subscription cancellation notice when disabled',
+    (tester) async {
+      final notice = AppLocalizations(const Locale('en'))
+          .get('accountDeletionAppleSubscriptionNotice');
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppLocalizations.delegate],
+          home: Scaffold(
+            body: AccountDeletionDialog(
+              session: _FakeAccountDeletionSession(),
+              showAppleSubscriptionNotice: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(notice), findsNothing);
+    },
+  );
+
   testWidgets(
     'offers explicit confirmation, email mode and cancel',
     (tester) async {

@@ -1,12 +1,20 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
 import '../services/account_deletion_service.dart';
+import '../services/subscription_guidance.dart';
 
 class AccountDeletionDialog extends StatefulWidget {
-  const AccountDeletionDialog({super.key, required this.session});
+  const AccountDeletionDialog({
+    super.key,
+    required this.session,
+    this.showAppleSubscriptionNotice,
+  });
 
   final AccountDeletionSession session;
+  final bool? showAppleSubscriptionNotice;
 
   @override
   State<AccountDeletionDialog> createState() => _AccountDeletionDialogState();
@@ -102,6 +110,8 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final showAppleNotice = widget.showAppleSubscriptionNotice ??
+        (Platform.isIOS || !SubscriptionGuidance.allowsExternalPanelLink);
     final hasProof = _emailMode
         ? _emailSent && _proof.text.trim().isNotEmpty
         : _proof.text.isNotEmpty;
@@ -117,6 +127,23 @@ class _AccountDeletionDialogState extends State<AccountDeletionDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.get('accountDeletionBody')),
+              if (showAppleNotice) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    l10n.get('accountDeletionAppleSubscriptionNotice'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                  ),
+                ),
+              ],
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _emailMode,
