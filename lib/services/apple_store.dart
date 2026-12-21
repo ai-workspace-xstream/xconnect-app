@@ -1,0 +1,80 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+class AppleStore {
+  AppleStore(this.client, this.root, this.headers);
+  final http.Client client;
+  final Uri root;
+  final Map<String, String> headers;
+  static const channel = MethodChannel('plus.svc.xconnect/apple');
+  static const plans = {
+    'plus.svc.xconnect.plusgo.monthly': 'PLUS',
+    'plus.svc.xconnect.plus.monthly': 'PLUS-MONTHLY-2026',
+    'plus.svc.xconnect.pro.monthly': 'PRO-MONTHLY-V2',
+  };
+  static final uuid =
+      RegExp(r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$');
+  Future<http.Response> _send(String action, [String? signed]) async {
+    final request =
+        http.Request(signed == null ? 'GET' : 'POST', root.resolve(action))
+          ..followRedirects = false;
+    request.headers.addAll(headers);
+    if (signed != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode({'signedTransactionInfo': signed});
+    }
+    final response = await client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) throw const FormatException();
+    return response;
+  }
+
+  Future<Map<String, Object>> catalog() async {
+    final body = jsonDecode((await _send('catalog')).body) as Map;
+    final token = body['appAccountToken'] as String;
+    final ids = <String>{};
+    for (final p in body['products'] as List) {
+      final id = p['productId'] as String;
+      if (plans.containsKey(id) && plans[id] == p['planId']) ids.add(id);
+    }
+    if (!uuid.hasMatch(token) || ids.isEmpty) throw const FormatException();
+    return {'token': token, 'ids': ids.toList()};
+  }
+
+  Future<List<Map<String, String>>> products(Map<String, Object> args) async {
+    final rows = await channel.invokeListMethod<dynamic>('products', args);
+    return [for (final row in rows!) Map<String, String>.from(row as Map)];
+  }
+
+  Future<String> transact(String action, Map<String, Object> args,
+      {String? id}) async {
+    if (id != null && !(args['ids'] as List).contains(id)) {
+      throw const FormatException();
+    }
+    final result = await channel.invokeMethod<Object>(action, {
+      ...args,
+      if (id != null) 'ids': [id]
+    });
+    if (result == 'pending') return 'applePending';
+    if (result == 'cancelled') return 'appleCancelled';
+    if ((result as List).isEmpty) return 'appleEmpty';
+    var failed = false;
+    for (final row in result) {
+      try {
+        final signed = row['jws'] as String;
+        if (signed.split('.').length != 3) throw const FormatException();
+        await _send('sync', signed);
+        if (await channel.invokeMethod<bool>('finish', {'jws': signed}) !=
+            true) {
+          failed = true;
+        }
+      } catch (_) {
+        failed = true;
+      }
+    }
+    return failed ? 'appleRetry' : 'appleDone';
+  }
+}
