@@ -6,6 +6,22 @@ class AppLocalizations {
 
   static const _localizedValues = <String, Map<String, String>>{
     'en': {
+      'applePlans':
+          'Optional monthly plans renew automatically until cancelled. Self-hosted connections remain free.',
+      'appleMonth': ' / month',
+      'appleReload': 'Reload plans',
+      'appleRestore': 'Restore purchases',
+      'appleManage': 'Manage subscriptions',
+      'appleTerms': 'Terms of use',
+      'applePrivacy': 'Privacy policy',
+      'applePending': 'Waiting for purchase approval.',
+      'appleCancelled': 'Cancelled.',
+      'appleEmpty': 'No purchases to restore for this account.',
+      'appleRetry': 'Sync incomplete. Use Restore purchases to retry.',
+      'appleDone': 'Purchase synced. Refreshing account…',
+      'appleError':
+          'Store unavailable or verification failed. Retry or restore existing purchases.',
+      'appleLinkError': 'Unable to open link.',
       'vpnPrivacyDisclosureTitle': 'Before you connect',
       'vpnPrivacyDisclosureBody':
           'You can import a profile locally without signing in. The encrypted tunnel forwards traffic to your selected server without analyzing message content. Routing may use destination names. Your DNS resolver receives queries, and connectivity checks contact external sites. We use connection logs for monitoring and maintenance. Optional sign-in sends your email or username and credentials to the account service to authorize access, sync nodes and check account usage and quota. On Android, Google ML Kit may collect an installation ID and diagnostics for QR scanning. https://xworktech.com/privacy/',
@@ -697,6 +713,20 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'connectorGoHomeToConnect': 'Go to Home to Connect',
     },
     'zh': {
+      'applePlans': '月订阅可选，取消前按月自动续费。自建连接始终免费。',
+      'appleMonth': ' / 月',
+      'appleReload': '重新加载套餐',
+      'appleRestore': '恢复购买',
+      'appleManage': '管理订阅',
+      'appleTerms': '使用条款',
+      'applePrivacy': '隐私政策',
+      'applePending': '等待购买批准。',
+      'appleCancelled': '已取消。',
+      'appleEmpty': '当前账号没有可恢复的购买。',
+      'appleRetry': '交易同步未完成，请点“恢复购买”重试。',
+      'appleDone': '购买已同步，正在刷新账号…',
+      'appleError': '商店不可用或验证失败，请重试。已购买请点“恢复购买”。',
+      'appleLinkError': '无法打开链接。',
       'vpnPrivacyDisclosureTitle': '连接前的隐私说明',
       'vpnPrivacyDisclosureBody':
           '无需登录即可在本机导入配置。加密隧道将流量转发到所选节点，不分析通信正文。路由可能使用目标域名。DNS 解析器会收到查询，连通性检测会访问外部网站。自营节点使用连接日志监控和维护服务。选择登录时，账号服务会接收邮箱或用户名及登录凭据，用于验证访问权限、同步节点和查询账号用量与配额。Android 扫码使用 Google ML Kit，可能收集安装标识和诊断信息。https://xworktech.com/privacy/',

@@ -1,0 +1,102 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:xconnect/services/apple_store.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const token = '01234567-1234-1234-1234-123456789abc';
+  const id = 'plus.svc.xconnect.plusgo.monthly';
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final events = <String>[];
+  late AppleStore store;
+  var code = 200;
+  var finished = true;
+  Object reply = [];
+  setUp(() {
+    events.clear();
+    finished = true;
+    code = 200;
+    reply = [
+      {'jws': 'signed.payload.signature'}
+    ];
+    store = AppleStore(MockClient((req) async {
+      expect(req.headers['Authorization'], 'Bearer session');
+      expect(req.headers['Cookie'], 'sid=test');
+      events.add(req.url.path);
+      if (req.method == 'GET') {
+        return http.Response(
+            jsonEncode({
+              'appAccountToken': token,
+              'products': [
+                {'productId': id, 'planId': 'PLUS'},
+                {
+                  'productId': 'plus.svc.xconnect.plus.monthly',
+                  'planId': 'PLUS-MONTHLY-2026'
+                },
+                {
+                  'productId': 'plus.svc.xconnect.pro.monthly',
+                  'planId': 'PRO-MONTHLY-V2'
+                },
+                {'productId': 'unknown', 'planId': 'PLUS'}
+              ]
+            }),
+            200);
+      }
+      expect(req.method, 'POST');
+      expect(jsonDecode(req.body),
+          {'signedTransactionInfo': 'signed.payload.signature'});
+      return http.Response('', code);
+    }), Uri.https('example.org', '/api/account/apple/'),
+        {'Authorization': 'Bearer session', 'Cookie': 'sid=test'});
+    messenger.setMockMethodCallHandler(AppleStore.channel, (call) async {
+      events.add(call.method);
+      if (call.method == 'finish') return finished;
+      expect(call.arguments['token'], token);
+      if (call.method == 'purchase') expect(call.arguments['ids'], [id]);
+      return reply;
+    });
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(AppleStore.channel, null));
+  for (final action in ['purchase', 'restore', 'unfinished']) {
+    test('$action syncs before finish', () async {
+      final args = await store.catalog();
+      expect(args['ids'], AppleStore.plans.keys.toList());
+      expect(
+          await store.transact(action, args,
+              id: action == 'purchase' ? id : null),
+          'appleDone');
+      expect(events, [
+        '/api/account/apple/catalog',
+        action,
+        '/api/account/apple/sync',
+        'finish'
+      ]);
+    });
+  }
+  test('failed native finish reports retry after sync', () async {
+    finished = false;
+    expect(await store.transact('unfinished', await store.catalog()),
+        'appleRetry');
+    expect(events.last, 'finish');
+  });
+  test('non-200 leaves unfinished for retry', () async {
+    code = 201;
+    expect(
+        await store.transact('restore', await store.catalog()), 'appleRetry');
+    expect(events, isNot(contains('finish')));
+  });
+  test('cancel, pending and empty never sync', () async {
+    final args = await store.catalog();
+    reply = 'cancelled';
+    expect(await store.transact('purchase', args, id: id), 'appleCancelled');
+    reply = 'pending';
+    expect(await store.transact('purchase', args, id: id), 'applePending');
+    reply = [];
+    expect(await store.transact('restore', args), 'appleEmpty');
+    expect(events,
+        ['/api/account/apple/catalog', 'purchase', 'purchase', 'restore']);
+  });
+}

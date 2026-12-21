@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import '../widgets/apple_plans.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -440,6 +442,16 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 24),
 
+              if (Platform.isIOS &&
+                  _sessionManager.baseUrl.value ==
+                      SessionManager.defaultWorkspaceEndpoint)
+                ApplePlans(
+                  key: ValueKey(_sessionManager.currentUser.value),
+                  onSynced: () {
+                    _refreshUsage();
+                    unawaited(_syncService.syncNow());
+                  },
+                ),
               // Sync status card
               _buildSyncStatusCard(context),
               ValueListenableBuilder<bool>(
