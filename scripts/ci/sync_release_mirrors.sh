@@ -4,7 +4,7 @@ set -euo pipefail
 artifacts_dir="${1:-release-artifacts}"
 staging_dir="${STAGING_DIR:-matrix-output}"
 product="${PRODUCT:-xconnect}"
-repo="${GITHUB_REPOSITORY:-ai-workspace-xstream/xconnect-app}"
+repo="${GITHUB_REPOSITORY:-shipyard-products/xconnect-app}"
 tag="${RELEASE_TAG:?RELEASE_TAG is required}"
 app_version="${APP_VERSION:?APP_VERSION is required}"
 build_number="${BUILD_NUMBER:-0}"
