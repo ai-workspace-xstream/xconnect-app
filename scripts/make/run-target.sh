@@ -169,9 +169,37 @@ run_macos_build() {
   fi
 
 
+  local normalized_arch="$target_arch"
+  if [[ "$normalized_arch" == "x86_64" ]]; then
+    normalized_arch="x64"
+  fi
+  local macos_variant="${MACOS_VARIANT:-macos-${normalized_arch}-direct}"
+  local macos_package_formats="${MACOS_PACKAGE_FORMATS:-}"
+  if [[ -z "$macos_package_formats" ]]; then
+    if [[ "$macos_variant" == *-appstore ]]; then
+      macos_package_formats="pkg"
+    else
+      macos_package_formats="dmg,zip,pkg"
+    fi
+  fi
+  local macos_output_dir="${MACOS_OUTPUT_DIR:-build/macos}"
+  local macos_payload_manifest="${MACOS_PAYLOAD_MANIFEST:-build/macos/payload-manifest-macos-${normalized_arch}-${macos_variant}.json}"
+  local apple_iap_enabled="${XCONNECT_APPLE_IAP_ENABLED:-}"
+  if [[ -z "$apple_iap_enabled" ]]; then
+    if [[ "$macos_variant" == *-appstore ]]; then
+      apple_iap_enabled="true"
+    else
+      apple_iap_enabled="false"
+    fi
+  fi
+  local macos_dart_defines=(
+    "${common_dart_defines[@]}"
+    --dart-define=XCONNECT_APPLE_IAP_ENABLED="$apple_iap_enabled"
+  )
+
   # Sync Generated.xcconfig so Xcode Archive picks up the correct version from pubspec.yaml.
-  echo "Syncing Flutter build config (pubspec.yaml → Generated.xcconfig)..."
-  env "${codesign_env[@]}" "$flutter_bin" build macos --config-only "${common_dart_defines[@]}"
+  echo "Syncing Flutter build config (pubspec.yaml → Generated.xcconfig, variant=${macos_variant})..."
+  env "${codesign_env[@]}" "$flutter_bin" build macos --config-only "${macos_dart_defines[@]}"
 
   # Flutter's macOS wrapper can build plugin frameworks for the host architecture
   # while the Xcode project still requests both arm64 and x86_64. Xcode 27 then
@@ -217,9 +245,11 @@ run_macos_build() {
 
   lipo "${macos_app_bundle}/Contents/MacOS/xconnect" -verify_arch "${target_arch}"
 
-
-
-  ./scripts/install-runtime-mcp.sh "$macos_app_bundle" "$runtime_arch"
+  if [[ "$macos_variant" != *-appstore ]]; then
+    ./scripts/install-runtime-mcp.sh "$macos_app_bundle" "$runtime_arch"
+  else
+    echo "Skipping runtime-mcp embedding for App Store variant (${macos_variant})."
+  fi
 
   if [[ "$target_arch" == "x86_64" ]]; then
     local binary min_version
@@ -239,58 +269,32 @@ run_macos_build() {
     done < <(find "$macos_app_bundle/Contents" -type f -print0)
   fi
 
-  if ! command -v create-dmg >/dev/null 2>&1; then
-    echo "❌ create-dmg not found. Install with: brew install create-dmg"
-    return 1
+  local pkg_args=(
+    --app-bundle "$macos_app_bundle"
+    --arch "$normalized_arch"
+    --variant "$macos_variant"
+    --formats "$macos_package_formats"
+    --output-dir "$macos_output_dir"
+    --dmg-name "$resolved_dmg_name"
+    --payload-manifest "$macos_payload_manifest"
+  )
+  if [[ -n "${MACOS_PKG_SIGN_IDENTITY:-}" ]]; then
+    pkg_args+=(--pkg-sign-identity "$MACOS_PKG_SIGN_IDENTITY")
+  fi
+  if [[ "${XCONNECT_MACOS_REQUIRE_CODESIGN:-0}" == "1" ]]; then
+    pkg_args+=(--require-codesign)
+  fi
+  if [[ "${XCONNECT_MACOS_REQUIRE_NOTARIZED:-0}" == "1" ]]; then
+    pkg_args+=(--require-notarized)
   fi
 
-  if [[ -d "/Volumes/XConnect Installer" ]]; then
-    hdiutil detach "/Volumes/XConnect Installer" -force 2>/dev/null || true
-  fi
-  for m in /Volumes/dmg.*; do
-    if [[ -d "$m" ]]; then
-      hdiutil detach "$m" -force 2>/dev/null || true
-    fi
-  done
+  ./build_scripts/package_macos_artifacts.sh "${pkg_args[@]}"
 
-  mkdir -p build/macos
-  rm -f "build/macos/${resolved_dmg_name}" "build/macos"/rw.*."${resolved_dmg_name}" || true
-  create-dmg \
-    --filesystem HFS+ \
-    --no-internet-enable \
-    --skip-jenkins \
-    --hdiutil-quiet \
-    --hdiutil-retries 10 \
-    --volname "XConnect Installer" \
-    --window-pos 200 120 \
-    --window-size 800 400 \
-    --icon-size 100 \
-    --app-drop-link 600 185 \
-    "build/macos/${resolved_dmg_name}" \
-    "$macos_app_bundle" \
-    2> >(sed -E "/^hdiutil: WARNING: .* is deprecated\\. Please use 'diskutil /d" >&2)
-
-  local dmg_path="build/macos/${resolved_dmg_name}"
-  if [[ ! -f "$dmg_path" ]]; then
-    echo "❌ DMG build completed but output file not found: ${dmg_path}" >&2
-    return 1
-  fi
-
-  local symlink_name="xconnect.dmg"
-  if [[ "$target_arch" == "x86_64" ]]; then
-    symlink_name="xconnect-x86_64.dmg"
-  fi
-  # Create stable convenience symlinks for developers and tooling
-  ln -sf "${resolved_dmg_name}" "build/macos/${symlink_name}"
-  ln -sf "macos/${resolved_dmg_name}" "build/${symlink_name}"
-
-  local dmg_size
-  dmg_size="$(ls -lh "$dmg_path" | awk '{print $5}')"
   echo "========================================================"
-  echo "✅ macOS DMG package created successfully!"
-  echo "   Artifact:  ${dmg_path} (${dmg_size})"
-  echo "   Symlinks:  build/macos/${symlink_name}"
-  echo "              build/${symlink_name}"
+  echo "✅ macOS shared packaging complete (${macos_variant}, formats=${macos_package_formats})"
+  echo "   App bundle:       ${macos_app_bundle}"
+  echo "   Payload manifest: ${macos_payload_manifest}"
+  echo "   Output directory: ${macos_output_dir}"
   echo "========================================================"
 }
 

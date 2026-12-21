@@ -4,7 +4,12 @@ param(
     [switch]$Store,
     [string]$IdentityName,
     [string]$Publisher,
-    [string]$PublisherDisplayName
+    [string]$PublisherDisplayName,
+    [string]$RuntimeBundleDir = "",
+    [string]$PayloadManifestPath = "",
+    [string]$OutputDir = "",
+    [string]$Arch = "x64",
+    [string]$Variant = "windows-x64-standard"
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,86 +33,137 @@ if (-not $IsWindows) {
 }
 
 . (Join-Path $PSScriptRoot 'windows_bundle_utils.ps1')
-Push-Location (Join-Path $PSScriptRoot '..')
+
+$projectRoot = Get-XConnectProjectRoot
+Push-Location $projectRoot
 try {
-    $versionLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(\S+)\s*$'
-    $version = if ($versionLine) { $versionLine.Matches[0].Groups[1].Value }
-    if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\+(0|[1-9][0-9]*)$') {
-        throw 'Expected pubspec version X.Y.Z+BUILD.'
-    }
-    $major, $minor, $patch, $build = $Matches[1], $Matches[2], $Matches[3], $Matches[4]
-    # Preserve build-only upgrades while reserving the fourth Store field.
-    $msixVersion = if ($Store) { "$major.$minor.$build.0" } else { "$major.$minor.$patch.$build" }
-    foreach ($part in $msixVersion.Split('.')) {
-        $number = 0
-        if (-not [int]::TryParse($part, [ref]$number) -or $number -gt 65535) {
-            throw "MSIX version fields must fit 0..65535: $msixVersion"
+    $versionInfo = Get-XConnectPubspecVersionInfo
+    $msixVersion = if ($Store) { $versionInfo.StoreMsixVersion } else { $versionInfo.LocalMsixVersion }
+
+    # Single-compile contract:
+    # - When -RuntimeBundleDir is provided, NEVER recompile Flutter or Go; package
+    #   directly from that immutable runtime bundle.
+    # - When omitted (standalone local usage), delegate to the single canonical
+    #   prepare_windows_runtime.ps1 stage.
+    if ([string]::IsNullOrWhiteSpace($RuntimeBundleDir)) {
+        $prepareScript = Join-Path $PSScriptRoot 'prepare_windows_runtime.ps1'
+        $defaultBundle = Get-XConnectWindowsRuntimeBundleDir -Arch $Arch -Variant $Variant
+        $defaultManifest = if ([string]::IsNullOrWhiteSpace($PayloadManifestPath)) {
+            Get-XConnectWindowsPayloadManifestPath -Arch $Arch -Variant $Variant
+        } else {
+            $PayloadManifestPath
         }
-    }
-    if ($major -eq '0') { throw 'MSIX major version must be nonzero.' }
-
-    $branchName = if ($env:BRANCH) { $env:BRANCH } elseif ($env:BRANCH_NAME) { $env:BRANCH_NAME } else { (git rev-parse --abbrev-ref HEAD 2>$null) }
-    if ([string]::IsNullOrWhiteSpace($branchName)) { $branchName = 'unknown' }
-    $buildId = if ($env:BUILD_ID) { $env:BUILD_ID } else { (git rev-parse --short=7 HEAD 2>$null) }
-    if ([string]::IsNullOrWhiteSpace($buildId)) { $buildId = '0000000' }
-    $buildDate = if ($env:BUILD_DATE) { $env:BUILD_DATE } else { (Get-Date -Format 'yyyy-MM-dd') }
-    $accountDeletionEnabled = if ($env:XCONNECT_ACCOUNT_DELETION_ENABLED) { $env:XCONNECT_ACCOUNT_DELETION_ENABLED } else { 'true' }
-
-    flutter pub get
-    if ($LASTEXITCODE -ne 0) { throw 'Flutter dependency resolution failed.' }
-    bash ./build_scripts/build_windows.sh
-    if ($LASTEXITCODE -ne 0) { throw 'Windows Go bridge/core build failed.' }
-    flutter build windows --release `
-        "--dart-define=BRANCH_NAME=$branchName" `
-        "--dart-define=BUILD_ID=$buildId" `
-        "--dart-define=BUILD_DATE=$buildDate" `
-        "--dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED=$accountDeletionEnabled"
-    if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows build failed.' }
-
-    $releaseDir = Get-XConnectWindowsReleaseDir
-    Copy-XConnectBridgeDll -ReleaseDir $releaseDir
-    Copy-XConnectWintunDll -ReleaseDir $releaseDir
-
-    $requiredFiles = @('xconnect.exe', 'flutter_windows.dll', 'libgo_native_bridge.dll',
-        'bin/xconnect-core.exe', 'wintun.dll', 'bin/wintun.dll',
-        'data/app.so', 'data/icudtl.dat')
-    foreach ($file in $requiredFiles) {
-        $item = Get-Item -LiteralPath (Join-Path $releaseDir $file)
-        if ($item.PSIsContainer -or $item.Length -eq 0) {
-            throw "Invalid Windows payload file: $file"
-        }
-    }
-    $installer = Get-ChildItem -LiteralPath $releaseDir -File -Recurse |
-        Where-Object Extension -in '.msi', '.msix', '.msixbundle', '.appx', '.appxbundle', '.zip' |
-        Select-Object -First 1
-    if ($installer) {
-        throw "Use a clean Windows build directory. Found another installer or archive: $($installer.FullName)"
+        & $prepareScript `
+            -RuntimeBundleDir $defaultBundle `
+            -PayloadManifestPath $defaultManifest `
+            -Arch $Arch `
+            -Variant $Variant
+        $bundleDir = $defaultBundle
+        $manifestPath = $defaultManifest
+    } else {
+        $resolved = Resolve-XConnectWindowsRuntimeBundle `
+            -RuntimeBundleDir $RuntimeBundleDir `
+            -PayloadManifestPath $PayloadManifestPath `
+            -Arch $Arch `
+            -Variant $Variant
+        $bundleDir = $resolved.RuntimeBundleDir
+        $manifestPath = $resolved.PayloadManifestPath
     }
 
-    # MakeAppx packs the entire Release directory, so place the package outside it.
-    $outputDir = New-Item -ItemType Directory -Force -Path 'build/windows/x64/msix'
-    $candidateDir = New-Item -ItemType Directory -Path (Join-Path $outputDir.FullName ([guid]::NewGuid().ToString()))
-    $outputName = if ($Store) { "xconnect-store-x64-$msixVersion" } else { "xconnect-local-x64-$msixVersion" }
+    Assert-XConnectWindowsRuntimeBundle -BundleDir $bundleDir
+
+    # `dart run msix:create --build-windows=false` always packs from
+    # `build/windows/x64/runner/Release` and mutates that directory in place
+    # (AppxManifest.xml, Images/, resources*.pri, VCLibs). Keep $bundleDir
+    # strictly immutable by copying it into a clean staging runner/Release dir.
+    $msixStagingDir = Get-XConnectWindowsReleaseDir
+    if ($msixStagingDir.TrimEnd('\') -ieq $bundleDir.TrimEnd('\')) {
+        throw "RuntimeBundleDir must be separate from $msixStagingDir so msix:create cannot mutate the immutable runtime bundle."
+    }
+
+    if (Test-Path -LiteralPath $msixStagingDir) {
+        Remove-Item -LiteralPath $msixStagingDir -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $msixStagingDir | Out-Null
+    Get-ChildItem -LiteralPath $bundleDir -Force | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $msixStagingDir $_.Name) -Recurse -Force
+    }
+
+    Assert-XConnectWindowsRuntimeBundle -BundleDir $msixStagingDir
+
+    # Ensure Dart package resolution exists for `dart run msix:create` without
+    # triggering any Flutter/Go compilation.
+    if (-not (Test-Path -LiteralPath (Join-Path $projectRoot '.dart_tool\package_config.json') -PathType Leaf)) {
+        flutter pub get
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter dependency resolution failed for msix tool.' }
+    }
+
+    $resolvedOutputDir = if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+        Join-Path $projectRoot "build\windows\$Arch\msix"
+    } else {
+        [System.IO.Path]::GetFullPath($OutputDir)
+    }
+    $outputDirInfo = New-Item -ItemType Directory -Force -Path $resolvedOutputDir
+    $candidateDir = New-Item -ItemType Directory -Path (Join-Path $outputDirInfo.FullName ([guid]::NewGuid().ToString()))
+    $outputName = if ($Store) { "xconnect-store-$Arch-$msixVersion" } else { "xconnect-local-$Arch-$msixVersion" }
+
     # msix:build only prepares files. create also packs them.
-    dart run msix:create --architecture=x64 --build-windows=false --install-certificate=false `
+    dart run msix:create "--architecture=$Arch" --build-windows=false --install-certificate=false `
         "--version=$msixVersion" "--output-path=$($candidateDir.FullName)" "--output-name=$outputName" @identityArgs
     if ($LASTEXITCODE -ne 0) { throw 'MSIX creation failed.' }
 
     $packagePath = Join-Path $candidateDir.FullName "$outputName.msix"
+    $coreFiles = Get-XConnectRequiredWindowsCoreFiles
+    $vcFiles = Get-XConnectRequiredWindowsVcRuntimeFiles
+    $expectedEntries = Get-XConnectDirectoryPayloadEntries -RootDir $bundleDir
+    $expectedHashByPath = @{}
+    foreach ($e in $expectedEntries) {
+        $expectedHashByPath[$e.path] = $e.sha256
+    }
+
     $archive = [IO.Compression.ZipFile]::OpenRead($packagePath)
     try {
-        # msix:create supplies the VC runtime itself.
-        foreach ($file in ($requiredFiles + @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'))) {
+        foreach ($file in ($coreFiles + $vcFiles)) {
             $entry = $archive.GetEntry($file)
             if (-not $entry -or $entry.Length -eq 0) { throw "Missing MSIX payload: $file" }
         }
+
+        # Verify byte-for-byte SHA-256 identity against the immutable runtime bundle
+        # for every application/core/Flutter asset file (excluding VC CRT DLLs which
+        # msix:create may refresh from the same VS redist).
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            foreach ($entryInfo in $expectedEntries) {
+                $relPath = $entryInfo.path
+                if ($vcFiles -contains $relPath) {
+                    continue
+                }
+                $zipEntry = $archive.GetEntry($relPath)
+                if (-not $zipEntry -or $zipEntry.Length -eq 0) {
+                    throw "Immutable runtime bundle file missing from MSIX: $relPath"
+                }
+                $stream = $zipEntry.Open()
+                try {
+                    $digest = $sha256.ComputeHash($stream)
+                    $actualHash = ([System.BitConverter]::ToString($digest)).Replace('-', '').ToLowerInvariant()
+                } finally {
+                    $stream.Dispose()
+                }
+                if ($actualHash -cne $expectedHashByPath[$relPath]) {
+                    throw "MSIX payload hash mismatch vs immutable runtime bundle for ${relPath}: expected $($expectedHashByPath[$relPath]), got $actualHash"
+                }
+            }
+        } finally {
+            $sha256.Dispose()
+        }
+
         $manifestEntry = $archive.GetEntry('AppxManifest.xml')
         if (-not $manifestEntry) { throw 'Missing MSIX manifest.' }
         $reader = [IO.StreamReader]::new($manifestEntry.Open())
         try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
         $identity = $manifest.Package.Identity
         if (-not $identity -or $identity.GetAttribute('Version') -cne $msixVersion -or
-            $identity.GetAttribute('ProcessorArchitecture') -cne 'x64') {
+            $identity.GetAttribute('ProcessorArchitecture') -cne $Arch) {
             throw 'MSIX manifest version or architecture does not match the requested package.'
         }
         if ($Store -and ($identity.GetAttribute('Name') -cne $IdentityName -or
@@ -127,9 +183,43 @@ try {
     } finally {
         $archive.Dispose()
     }
-    $validatedPath = Join-Path $outputDir.FullName "$outputName.msix"
+
+    $validatedPath = Join-Path $outputDirInfo.FullName "$outputName.msix"
     Move-Item -LiteralPath $packagePath -Destination $validatedPath -Force
-    Remove-Item -LiteralPath $candidateDir.FullName
+    Remove-Item -LiteralPath $candidateDir.FullName -Recurse -Force
+
+    Assert-XConnectWindowsRuntimeBundleUnchanged -RuntimeBundleDir $bundleDir -PayloadManifestPath $manifestPath
+
+    $channel = if ($Store) { 'microsoft-store' } else { 'local-msix' }
+    $allowedDiffs = if ($Store) {
+        @('outer-wrapper', 'store-metadata')
+    } else {
+        @('outer-wrapper', 'store-metadata', 'signature')
+    }
+    $extraMeta = @{ msixVersion = $msixVersion }
+    if ($Store) {
+        $extraMeta['identityName'] = $IdentityName
+        $extraMeta['publisher'] = $Publisher
+        $extraMeta['publisherDisplayName'] = $PublisherDisplayName
+    }
+
+    Invoke-XConnectRecordArtifactProvenance `
+        -ArtifactPath $validatedPath `
+        -PayloadManifestPath $manifestPath `
+        -Channel $channel `
+        -Format 'msix' `
+        -AllowedDiffs $allowedDiffs `
+        -Metadata $extraMeta
+
+    Invoke-XConnectVerifyArtifactProvenance `
+        -ArtifactPath $validatedPath `
+        -PayloadManifestPath $manifestPath `
+        -Arch $Arch `
+        -Variant $Variant `
+        -Channel $channel `
+        -Format 'msix' `
+        -AllowedDiffs $allowedDiffs
+
     Write-Host "Validated MSIX: $validatedPath"
 } finally {
     Pop-Location

@@ -46,6 +46,10 @@ if [[ ! -d "${GO_CORE_DIR}" ]]; then
   exit 1
 fi
 
+if [[ -f "${ROOT_DIR}/scripts/ci/check_libxray_contract.sh" ]]; then
+  bash "${ROOT_DIR}/scripts/ci/check_libxray_contract.sh"
+fi
+
 mkdir -p "${OUTPUT_DIR}"
 mkdir -p "${TMP_OUT_DIR}"
 
@@ -87,7 +91,7 @@ echo "[xray-bridge] building for darwin/${slice_arch} -> ${SLICE_LIB}"
   export CGO_CFLAGS="-arch ${slice_arch} -isysroot $(xcrun --sdk macosx --show-sdk-path) -mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}"
   export CGO_LDFLAGS="${CGO_CFLAGS}"
   "$GO_BIN" mod download
-  "$GO_BIN" build -trimpath -buildmode=c-shared -o "${SLICE_LIB}" .
+  "$GO_BIN" build -mod=readonly -buildvcs=false -trimpath -buildmode=c-shared -o "${SLICE_LIB}" .
 )
 SLICE_LIBS+=("${SLICE_LIB}")
 done

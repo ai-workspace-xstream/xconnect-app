@@ -6,14 +6,17 @@ must not change after the Play Console app is created.
 
 ## Build outputs
 
-The Android CI lane creates:
+The Android CI lane compiles the native core (`arm64-v8a`, `armeabi-v7a`, `x86_64`) and Play App Bundle **once** per variant (`android-universal-release` for release signing, `android-universal-debug-verify` for PR verification) and creates:
 
 - `build/app/outputs/bundle/release/app-release.aab` — the signed App Bundle to
   upload to Google Play (internal testing first).
-- `build/app/outputs/flutter-apk/app-release.apk` — device smoke-test artifact.
+- `build/app/outputs/flutter-apk/app-release.apk` — direct-install APK sharing the same compiled native core and app code (derived directly from the same AAB via `bundletool` when available, or verified byte-for-byte against the AAB's `.so` and `flutter_assets` in `auto` mode).
+- `build/app/outputs/bundle/release/app-release-universal-test.apk` — optional universal test APK derived from the same AAB via `bundletool` (`channel=bundletool-test`).
+- `build/android/payload-manifest-<variant>.json` + `*.provenance.json` — pre-sign payload manifest and provenance sidecars verified by `build_scripts/verify_android_release.sh` and CI `verify-release-provenance`.
 
-The version name and version code come from `pubspec.yaml`. Increment the build
-number for every Play upload; Google Play rejects a reused version code.
+> **Signing & delivery boundary**: Google Play re-signs the uploaded AAB with the Play App Signing key upon delivery. A locally derived `bundletool` APK or direct APK (`github-direct`) MUST NEVER be treated as the Play Store delivered package; Play store acceptance must always install from the Google Play testing track. If a future direct/Play distribution diverges in `applicationId` or billing SDK, it must be registered as an explicit separate variant in `scripts/ci/release_governance_spec.py` and [release-unification-matrix.md](release-unification-matrix.md).
+
+The `versionName` and `versionCode` both come strictly from `pubspec.yaml` (`X.Y.Z+BUILD`, never `GITHUB_RUN_NUMBER`). Increment the `+BUILD` number for every Play upload; Google Play rejects a reused `versionCode`.
 
 ## Signing contract
 

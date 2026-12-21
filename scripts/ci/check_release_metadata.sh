@@ -27,8 +27,17 @@ run_case() {
   grep -Fx "app_version=$app_version" "$output_file"
   grep -Fx "build_number=$build_number" "$output_file"
   grep -Fx "msi_version=$expected_msi_version" "$output_file"
+  grep -Fx "msix_store_version=${expected_msi_version}.0" "$output_file"
+  grep -Fx "msix_local_version=${app_version}.${build_number}" "$output_file"
+  grep -Fx "android_version_code=$build_number" "$output_file"
   grep -Fx "release_channel=$expected_channel" "$output_file"
+  if [[ "$expected_channel" == "stable" ]]; then
+    grep -Fx "formal_release=true" "$output_file"
+  else
+    grep -Fx "formal_release=false" "$output_file"
+  fi
   grep -Fx "commit_sha=abcdef1" "$output_file"
+  grep -Fx "full_commit_sha=abcdef1234567890" "$output_file"
   grep -F "Windows MSI version ${expected_msi_version};" "$output_file"
 }
 

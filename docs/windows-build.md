@@ -46,59 +46,69 @@ flutter build windows
 
 前提是你已经先生成了 `bindings/libgo_native_bridge.dll`。如果 DLL 缺失，CMake 会直接报错并停止构建。
 
-## 4. Release Packaging
+## 4. Release Packaging（单次编译 + 不可变共享运行目录）
 
-本地或 CI 打包 ZIP 时，请执行：
+Windows x64 遵循“同一变体只编译一次”原则（详见 [五平台统一构建与发布治理矩阵](release-unification-matrix.md)）。先编译并冻结不可变运行目录及打包前清单 `payload-manifest-windows-x64-windows-x64-standard.json`：
 
 ```powershell
-./build_scripts/package_windows_bundle.ps1
+./build_scripts/prepare_windows_runtime.ps1 `
+    -RuntimeBundleDir build/windows/x64/runtime-bundle/windows-x64-standard `
+    -PayloadManifestPath build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
 ```
 
-该脚本会从 `bindings/libgo_native_bridge.dll` 复制最新 bridge 产物到 `build/windows/x64/runner/Release/`，然后将整个 Release 目录压缩为 `xconnect-windows.zip`。
+该步骤会编译 Go core (`bin/xconnect-core.exe`)、Go bridge (`libgo_native_bridge.dll`) 与 Flutter Windows Release，补齐 Visual Studio Build Tools 的 VC Runtime（`msvcp140.dll`、`vcruntime140.dll`、`vcruntime140_1.dll`）以及官方校验过 SHA-256 的 Wintun 0.14.1（`wintun.dll` 与 `bin/wintun.dll`），拒绝目录中混入 `.zip`/`.msi`/`.msix` 等外部成品，并输出不可变运行目录与文件清单。
 
-为了降低对目标机器 VC Runtime 预装状态的依赖，脚本会优先从本机 Visual Studio Build Tools 的 redist 目录补齐 `msvcp140.dll`、`vcruntime140.dll` 和 `vcruntime140_1.dll`。
+随后所有 Windows 渠道均从该同一不可变运行目录打包（打包前后校验目录哈希未被篡改，并生成 `*.provenance.json`）：
 
-如果打包目录里缺少 `wintun.dll`，脚本还会自动从官方 `wintun.net` 下载 `Wintun 0.14.1`，校验 SHA-256 后提取 `bin/amd64/wintun.dll` 到发布目录。这样标准 ZIP 与单文件 launcher 都能在应用目录旁拿到 `wintun.dll`。
+```powershell
+# 1. ZIP -> build/windows/x64/packages/xconnect-windows.zip
+./build_scripts/package_windows_bundle.ps1 `
+    -RuntimeBundleDir build/windows/x64/runtime-bundle/windows-x64-standard `
+    -PayloadManifestPath build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
+```
 
 ## 5. 单文件 Windows Launcher
 
-如果你需要一个“单文件分发”的 `xconnect.exe`，请执行：
+基于同一不可变运行目录生成单文件分发包 `build/windows/x64/portable/xconnect-windows-portable.exe`：
 
 ```powershell
-./build_scripts/package_windows_single_file.ps1
+./build_scripts/package_windows_single_file.ps1 `
+    -RuntimeBundleDir build/windows/x64/runtime-bundle/windows-x64-standard `
+    -PayloadManifestPath build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
 ```
 
-该脚本会生成：
-
-- `build/windows/x64/portable/xconnect.exe`
-
-这个文件是一个 **self-extract launcher**：它会把 Flutter Windows 运行时、`flutter_windows.dll`、`data/`、插件 DLL 与 `libgo_native_bridge.dll` 一起嵌入到单个外层 `xconnect.exe` 中，启动时自动解压到用户缓存目录后再拉起内层运行时。
+这个文件是一个 **self-extract launcher**：它会把不可变运行目录中的 Flutter Windows 运行时、`flutter_windows.dll`、`data/`、插件 DLL、`bin/xconnect-core.exe`、`wintun.dll` 与 `libgo_native_bridge.dll` 一起嵌入到单个外层可执行文件中，启动时自动解压到用户缓存目录后再拉起内层运行时（内层主程序重命名为 `xconnect_runtime.exe` 属于已登记的 `portable-launcher` 差异）。
 
 > 说明：基于当前 Flutter Windows 发布形态，真正“无任何运行时文件、直接把 Flutter engine 和资源全部静态并入同一个原生 PE”的方式并不现实。这里提供的是可落地的单文件分发方案。
 
-## 6. 打包 MSI 安装包
+## 6. 打包 MSI 安装包与 Microsoft Store MSIX（同源共享）
 
-CI 发布的 Windows 安装包现在默认是 MSI。在 Windows 环境执行：
+CI 发布的 Windows 安装包包括 MSI 与 Microsoft Store MSIX，二者与 ZIP / Portable EXE 共享同一不可变运行目录：
 
 ```powershell
-./build_scripts/package_windows_msi.ps1
+# 2. MSI -> build/windows/x64/packages/xconnect-windows.msi
+./build_scripts/package_windows_msi.ps1 `
+    -RuntimeBundleDir build/windows/x64/runtime-bundle/windows-x64-standard `
+    -PayloadManifestPath build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
 ```
 
-脚本会基于 `build/windows/x64/runner/Release/` 下的 Flutter Release 产物生成 `xconnect-windows.msi`，并自动补齐 `libgo_native_bridge.dll`、VC Runtime 与 `wintun.dll`。
-MSI 使用 WiX 标准 `WixUI_InstallDir` 向导，提供欢迎、许可、安装位置、安装进度与完成页面；命令行 `/quiet` 安装仍由 Windows Installer 支持。
+MSI 输出到 `build/windows/x64/packages/xconnect-windows.msi`（不再写入 `runner/Release/`，彻底避免 `xconnect-windows.zip` 被误打入 MSI）。MSI 使用 WiX 标准 `WixUI_InstallDir` 向导，提供欢迎、许可、安装位置、安装进度与完成页面；命令行 `/quiet` 安装仍由 Windows Installer 支持。
 
-在配好 Flutter、Go、Git Bash、MinGW-w64、Visual Studio C++ 工具链并初始化 `libXray` 子模块的 Windows x64 构建机上，用 PowerShell 7 创建商店包：
+在同一个不可变运行目录上生成 Microsoft Store MSIX（传入 `-RuntimeBundleDir` 时跳过 Flutter/Go 二次编译，仅在隔离暂存目录注入 Partner Center 清单与图标并逐文件核对运行时 SHA-256）：
 
 ```powershell
+# 3. Store MSIX -> build/windows/x64/msix/xconnect-store-x64-*.msix
 ./build_scripts/package_windows_msix.ps1 -Store `
     -IdentityName '<Package/Identity/Name>' `
     -Publisher '<Package/Identity/Publisher>' `
-    -PublisherDisplayName '<Package/Properties/PublisherDisplayName>'
+    -PublisherDisplayName '<Package/Properties/PublisherDisplayName>' `
+    -RuntimeBundleDir build/windows/x64/runtime-bundle/windows-x64-standard `
+    -PayloadManifestPath build/windows/x64/payload-manifest-windows-x64-windows-x64-standard.json
 ```
 
-三个字段按 Partner Center 的 Product identity 原样填写。脚本构建 Flutter 和 Windows 核心，补齐 Wintun 与 VC Runtime，再验证包内清单和关键运行文件。商店包为未签名的 `build/windows/x64/msix/xconnect-store-x64-*.msix`。
+三个字段按 Partner Center 的 Product identity 原样填写。正式发布的 Store MSIX 始终在 `.github/workflows/build-and-release.yml` 的 `build-windows-x64` 作业中随 ZIP/EXE/MSI 同源产出并锁定进 `release-manifest.json`；`.github/workflows/windows-store-msix.yml` 仅用于 PR 与手动校验。本地独立调用 `package_windows_msix.ps1` 且不传 `-RuntimeBundleDir` 时，脚本会委托给 `prepare_windows_runtime.ps1` 以保持同一构建路径。商店包为未签名的 `build/windows/x64/msix/xconnect-store-x64-*.msix`。
 
-商店包版本由 `X.Y.Z+BUILD` 映射为 `X.Y.BUILD.0`，例如 `1.1.4+20` 对应 `1.1.20.0`。上架前应与 Partner Center 上现有包版本比较。无参数调用生成本地测试包，使用打包工具的测试签名，脚本不会安装测试证书。
+商店包版本由 `X.Y.Z+BUILD` 映射为 `X.Y.BUILD.0`，例如 `1.1.5+29` 对应 `1.1.29.0`。上架前应与 Partner Center 上现有包版本比较。无参数调用生成本地测试包（版本 `X.Y.Z.BUILD`），使用打包工具的测试签名，脚本不会安装测试证书。
 
 ## 配置保存与启动验收
 

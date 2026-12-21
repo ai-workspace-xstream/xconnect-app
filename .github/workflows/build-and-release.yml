@@ -23,7 +23,10 @@ on:
       - "scripts/**"
       - "pubspec.*"
       - "Makefile"
+      - "libXray"
       - ".gitmodules"
+      - ".github/actions/**"
+      - ".github/scripts/**"
       - ".github/workflows/build-and-release.yml"
   schedule:
     - cron: "0 19 * * 0"
@@ -38,6 +41,18 @@ on:
         description: "可选的发布标签；留空则按现有规则生成"
         required: false
         type: string
+  workflow_call:
+    inputs:
+      release_ref:
+        description: "构建的分支、标签或提交 SHA"
+        required: false
+        default: main
+        type: string
+      release_tag:
+        description: "可选的发布标签；留空则按现有规则生成"
+        required: false
+        default: ""
+        type: string
       verify_vault_only:
         description: "仅验证 Vault OIDC 登录与密钥读取权限，不执行构建或镜像同步"
         required: false
@@ -48,8 +63,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-and-release-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-and-release-${{ inputs.release_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FLUTTER_VERSION: 3.50.1
@@ -60,6 +75,9 @@ env:
   XCONNECT_IOS_PACKET_TUNNEL_BUNDLE_ID: plus.svc.xconnect.PacketTunnel
   XCONNECT_MACOS_BUNDLE_ID: plus.svc.xconnect
   XCONNECT_MACOS_PACKET_TUNNEL_BUNDLE_ID: plus.svc.xconnect.PacketTunnel
+  WINDOWS_STORE_IDENTITY_NAME: XWorkTechnologiesLLC.XConnectVPN
+  WINDOWS_STORE_PUBLISHER: "CN=EDD502A5-F6B0-4D7D-928F-27E2789CC99B"
+  WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: "XWork Technologies LLC"
 
 jobs:
   verify-vault:
@@ -96,8 +114,13 @@ jobs:
       app_version: ${{ steps.meta.outputs.app_version }}
       build_number: ${{ steps.meta.outputs.build_number }}
       msi_version: ${{ steps.meta.outputs.msi_version }}
+      msix_store_version: ${{ steps.meta.outputs.msix_store_version }}
+      msix_local_version: ${{ steps.meta.outputs.msix_local_version }}
+      android_version_code: ${{ steps.meta.outputs.android_version_code }}
       release_channel: ${{ steps.meta.outputs.release_channel }}
+      formal_release: ${{ steps.meta.outputs.formal_release }}
       commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      full_commit_sha: ${{ steps.meta.outputs.full_commit_sha }}
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -126,15 +149,18 @@ jobs:
         shell: bash
         run: bash ./scripts/ci/run_flutter_ci_suite.sh
 
-      - name: Verify build and release naming
+      - name: Verify release governance and metadata
         shell: bash
-        run: bash ./scripts/ci/check_release_metadata.sh
+        run: |
+          bash ./scripts/ci/check_release_metadata.sh
+          bash ./scripts/ci/check_windows_msi_script.sh
+          python3 -B -m unittest -v scripts/ci/test_build_release_matrix.py scripts/ci/test_release_governance.py
 
       - name: Compute release metadata
-        if: ${{ github.event_name != 'pull_request' && github.event_name != 'schedule' }}
+        if: ${{ github.event_name != 'schedule' }}
         id: meta
         shell: bash
-        run: bash ./scripts/ci/compute_release_metadata.sh
+        run: GITHUB_SHA="$(git rev-parse HEAD)" bash ./scripts/ci/compute_release_metadata.sh
         env:
           RELEASE_TAG_OVERRIDE: ${{ inputs.release_tag }}
           BUILD_REF_OVERRIDE: ${{ inputs.release_ref }}
@@ -150,39 +176,64 @@ jobs:
             runs_on: ubuntu-22.04
             artifact_name: build-linux-x64
             artifact_paths: |
-              build/linux/x64/release/bundle/xconnect-linux.zip
-              build/linux/x64/release/bundle/xconnect-linux-x64.tar.gz
+              build/linux/x64/release/payload-manifest-*.json
+              build/linux/x64/release/archives/xconnect-linux.zip
+              build/linux/x64/release/archives/xconnect-linux.zip.provenance.json
+              build/linux/x64/release/archives/xconnect-linux-x64.tar.gz
+              build/linux/x64/release/archives/xconnect-linux-x64.tar.gz.provenance.json
               build/linux/x64/release/AppImage/xconnect-linux.AppImage
+              build/linux/x64/release/AppImage/xconnect-linux.AppImage.provenance.json
               build/linux/x64/release/packages/*.deb
+              build/linux/x64/release/packages/*.deb.provenance.json
               build/linux/x64/release/packages/*.rpm
+              build/linux/x64/release/packages/*.rpm.provenance.json
           - platform: windows
             arch: x64
             runs_on: windows-2022
             artifact_name: build-windows-x64
             artifact_paths: |
+              build/windows/x64/payload-manifest-*.json
               build/windows/x64/portable/*.exe
-              build/windows/x64/runner/Release/xconnect-windows.zip
-              build/windows/x64/runner/Release/*.msi
+              build/windows/x64/portable/*.exe.provenance.json
+              build/windows/x64/packages/xconnect-windows.zip
+              build/windows/x64/packages/xconnect-windows.zip.provenance.json
+              build/windows/x64/packages/*.msi
+              build/windows/x64/packages/*.msi.provenance.json
+              build/windows/x64/msix/xconnect-store-x64-*.msix
+              build/windows/x64/msix/xconnect-store-x64-*.msix.provenance.json
           - platform: macos
             arch: arm64
             runs_on: macos-26
             artifact_name: build-macos-arm64
             artifact_paths: |
-              build/macos/*.dmg
+              build/macos/payload-manifest-*.json
+              build/macos/xconnect.dmg
+              build/macos/xconnect.dmg.provenance.json
+              build/macos/xconnect-macos-arm64.zip
+              build/macos/xconnect-macos-arm64.zip.provenance.json
+              build/macos/xconnect-macos-arm64.pkg
+              build/macos/xconnect-macos-arm64.pkg.provenance.json
           - platform: ios
             arch: arm64
             runs_on: macos-26
             artifact_name: build-ios-arm64
             artifact_paths: |
+              build/ios/payload-manifest-*.json
               build/ios/iphoneos/xconnect.app.zip
+              build/ios/iphoneos/xconnect.app.zip.provenance.json
               build/ios/ipa/*.ipa
+              build/ios/ipa/*.ipa.provenance.json
           - platform: android
             arch: universal
             runs_on: ubuntu-22.04
             artifact_name: build-android-universal
             artifact_paths: |
+              build/android/payload-manifest-*.json
               build/app/outputs/flutter-apk/app-release.apk
+              build/app/outputs/flutter-apk/app-release.apk.provenance.json
               build/app/outputs/bundle/release/app-release.aab
+              build/app/outputs/bundle/release/app-release.aab.provenance.json
+              build/app/outputs/bundle/release/app-release*.apk*
 
     runs-on: ${{ matrix.runs_on }}
     permissions:
@@ -260,6 +311,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ steps.vault_android.outputs.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ steps.vault_android.outputs.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ steps.vault_android.outputs.ANDROID_KEY_PASSWORD }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           {
             echo "ANDROID_KEYSTORE_BASE64=${ANDROID_KEYSTORE_BASE64:-}"
@@ -267,7 +319,7 @@ jobs:
             echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-}"
             echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-}"
           } >> "$GITHUB_ENV"
-          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && "${{ github.event_name }}" != "pull_request" ]]; then
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && "$EVENT_NAME" != "pull_request" ]]; then
             echo "::error title=Android signing::Vault release keystore unavailable; refusing to publish debug-signed artifacts."
             exit 1
           fi
@@ -288,6 +340,11 @@ jobs:
 
       - name: Build platform artifacts
         shell: bash
+        env:
+          BUILD_REF_OVERRIDE: ${{ inputs.release_ref || '' }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+          GIT_COMMIT_SHA: ${{ needs.prepare-release.outputs.full_commit_sha }}
+          GIT_REF: ${{ inputs.release_ref || github.ref }}
         run: bash ./scripts/ci/build_matrix_artifacts.sh "$PLATFORM" "$ARCH" "$REQUIRE_ANDROID_SIGNING"
 
       - name: Upload build artifacts
@@ -297,21 +354,126 @@ jobs:
           path: ${{ matrix.artifact_paths }}
           if-no-files-found: error
 
-  release:
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
-    runs-on: ubuntu-latest
+  verify-release-provenance:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: read
     needs:
       - prepare-release
       - build
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_ref || github.ref }}
+          submodules: recursive
+          fetch-depth: 0
 
-      - name: Download all artifacts
+      - name: Download all platform build artifacts
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
+          pattern: build-*
+          path: release-artifacts
+
+      - name: Generate canonical release manifest and enforce provenance gate
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
+          RELEASE_CHANNEL: ${{ needs.prepare-release.outputs.release_channel }}
+          FULL_COMMIT_SHA: ${{ needs.prepare-release.outputs.full_commit_sha }}
+          GIT_REF: ${{ inputs.release_ref || github.ref }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+          FLUTTER_VERSION: ${{ env.FLUTTER_VERSION }}
+          GO_VERSION: ${{ env.GO_VERSION }}
+        run: |
+          set -euo pipefail
+          mkdir -p manifest-output provenance-report
+
+          existing_args=()
+          existing_matrix="/tmp/xconnect-existing-release-matrix.json"
+          rm -f "$existing_matrix"
+          for candidate in \
+            "https://dl.svc.plus/releases/xconnect/release-matrix.json" \
+            "https://cn-dl.svc.plus/releases/xconnect/release-matrix.json"; do
+            if curl -fsSL --max-time 10 "$candidate" -o "$existing_matrix" 2>/dev/null; then
+              existing_args+=(--existing-matrix "$existing_matrix")
+              break
+            fi
+            rm -f "$existing_matrix"
+          done
+
+          existing_tag_manifest="/tmp/xconnect-existing-tag-manifest.json"
+          rm -f "$existing_tag_manifest"
+          for candidate in \
+            "https://dl.svc.plus/releases/xconnect/${RELEASE_TAG}/release-manifest.json" \
+            "https://cn-dl.svc.plus/releases/xconnect/${RELEASE_TAG}/release-manifest.json"; do
+            if curl -fsSL --max-time 10 "$candidate" -o "$existing_tag_manifest" 2>/dev/null; then
+              existing_args+=(--existing-manifest "$existing_tag_manifest")
+              break
+            fi
+            rm -f "$existing_tag_manifest"
+          done
+
+          python3 scripts/ci/release_manifest.py generate \
+            --repo-root . \
+            --artifacts-dir release-artifacts \
+            --output manifest-output/release-manifest.json \
+            --release-tag "$RELEASE_TAG" \
+            --release-channel "$RELEASE_CHANNEL" \
+            --git-commit-sha "$FULL_COMMIT_SHA" \
+            --git-ref "$GIT_REF" \
+            --build-run-id "$BUILD_RUN_ID" \
+            --flutter-version "$FLUTTER_VERSION" \
+            --go-version "$GO_VERSION" \
+            "${existing_args[@]}"
+
+          python3 scripts/ci/verify_release_provenance.py verify-release \
+            --manifest manifest-output/release-manifest.json \
+            --artifacts-dir release-artifacts \
+            --report-json provenance-report/release-provenance-report.json \
+            --update-manifest-status \
+            "${existing_args[@]}"
+
+      - name: Upload canonical release manifest
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
+        with:
+          name: release-manifest
+          path: manifest-output/release-manifest.json
+          if-no-files-found: error
+
+      - name: Upload provenance verification report
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
+        with:
+          name: release-provenance-report
+          path: provenance-report/release-provenance-report.json
+          if-no-files-found: error
+
+  release:
+    if: ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v'))) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    needs:
+      - prepare-release
+      - build
+      - verify-release-provenance
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_ref || github.ref }}
+
+      - name: Download platform build artifacts
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          pattern: build-*
+          path: release-artifacts
+
+      - name: Download canonical release manifest
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: release-manifest
           path: release-artifacts
 
       - name: Upload assets to GitHub Release
@@ -322,9 +484,10 @@ jobs:
           RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
           RELEASE_TITLE: ${{ needs.prepare-release.outputs.release_title }}
           RELEASE_NOTES: ${{ needs.prepare-release.outputs.release_notes }}
+          RELEASE_CHANNEL: ${{ needs.prepare-release.outputs.release_channel }}
 
   sync-release-matrix:
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
+    if: ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v'))) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -332,14 +495,24 @@ jobs:
     needs:
       - prepare-release
       - build
+      - verify-release-provenance
       - release
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_ref || github.ref }}
 
-      - name: Download all artifacts
+      - name: Download platform build artifacts
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
+          pattern: build-*
+          path: release-artifacts
+
+      - name: Download canonical release manifest
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: release-manifest
           path: release-artifacts
 
       - name: Load Vault storage secrets
@@ -363,18 +536,23 @@ jobs:
             kv/data/prod/platform/storage/cloudflare-r2 bucket | R2_BUCKET ;
             kv/data/prod/platform/storage/cloudflare-r2 endpoint | R2_ENDPOINT
 
-      - name: Build and sync release matrix to OSS and R2
+      - name: Build, sync release matrix to OSS and R2, and verify distribution consistency
         shell: bash
         run: bash ./scripts/ci/sync_release_mirrors.sh release-artifacts
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.prepare-release.outputs.release_tag }}
           APP_VERSION: ${{ needs.prepare-release.outputs.app_version }}
           BUILD_NUMBER: ${{ needs.prepare-release.outputs.build_number }}
           MSI_VERSION: ${{ needs.prepare-release.outputs.msi_version }}
           RELEASE_CHANNEL: ${{ needs.prepare-release.outputs.release_channel }}
-          COMMIT_SHA: ${{ needs.prepare-release.outputs.commit_sha }}
+          COMMIT_SHA: ${{ needs.prepare-release.outputs.full_commit_sha }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RELEASE_MANIFEST: release-artifacts/release-manifest.json
           REQUIRE_MIRROR_SYNC: "true"
+          VERIFY_DISTRIBUTION_CONSISTENCY: "true"
+          VERIFY_GITHUB_RELEASE: "true"
+          CONSISTENCY_REPORT_JSON: matrix-output/distribution-consistency-report.json
           OSS_ACCESS_KEY_ID: ${{ steps.vault_mirrors.outputs.OSS_ACCESS_KEY_ID }}
           OSS_ACCESS_KEY_SECRET: ${{ steps.vault_mirrors.outputs.OSS_ACCESS_KEY_SECRET }}
           OSS_BUCKET: ${{ steps.vault_mirrors.outputs.OSS_BUCKET }}
@@ -385,11 +563,14 @@ jobs:
           R2_BUCKET: ${{ steps.vault_mirrors.outputs.R2_BUCKET }}
           R2_ENDPOINT: ${{ steps.vault_mirrors.outputs.R2_ENDPOINT }}
 
-      - name: Upload release matrix metadata artifact
+      - name: Upload release matrix metadata and consistency report
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
         with:
           name: release-matrix-metadata
-          path: matrix-output/releases/xconnect/${{ needs.prepare-release.outputs.release_tag }}/matrix.json
+          path: |
+            matrix-output/releases/xconnect/${{ needs.prepare-release.outputs.release_tag }}/matrix.json
+            matrix-output/releases/xconnect/${{ needs.prepare-release.outputs.release_tag }}/release-manifest.json
+            matrix-output/distribution-consistency-report.json
           if-no-files-found: error
 
   update-readme:
@@ -401,6 +582,7 @@ jobs:
     needs:
       - prepare-release
       - release
+      - sync-release-matrix
     steps:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

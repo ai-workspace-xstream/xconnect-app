@@ -1,6 +1,6 @@
 .PHONY: help check-flutter check-go check-macos check-git-submodules \
 	pub-get prepare-macos sync-macos-config clean-macos \
-	build-macos-arm64 build-macos-x64 package-mac package-macos
+	build-macos-arm64 build-macos-x64 package-mac package-macos package-macos-from-app
 help: ## Show this help message
 	@echo "XConnect Build System"
 	@echo ""
@@ -125,6 +125,8 @@ build-macos-arm64: check-flutter check-macos check-git-submodules prepare-macos
 	@UNAME_S="$(UNAME_S)" UNAME_M="$(UNAME_M)" FLUTTER="$(FLUTTER)" \
 		BRANCH="$(BRANCH)" BUILD_ID="$(BUILD_ID)" BUILD_DATE="$(BUILD_DATE)" \
 		XCONNECT_ACCOUNT_DELETION_ENABLED="$(XCONNECT_ACCOUNT_DELETION_ENABLED)" \
+		MACOS_VARIANT="$${MACOS_VARIANT:-macos-arm64-direct}" \
+		MACOS_PACKAGE_FORMATS="$${MACOS_PACKAGE_FORMATS:-dmg,zip,pkg}" \
 		DMG_NAME="$(DMG_NAME)" \
 		"$(RUN_TARGET_SCRIPT)" macos-arm64
 
@@ -132,8 +134,19 @@ build-macos-x64: check-flutter check-macos check-git-submodules prepare-macos
 	@UNAME_S="$(UNAME_S)" UNAME_M="$(UNAME_M)" FLUTTER="$(FLUTTER)" \
 		BRANCH="$(BRANCH)" BUILD_ID="$(BUILD_ID)" BUILD_DATE="$(BUILD_DATE)" \
 		XCONNECT_ACCOUNT_DELETION_ENABLED="$(XCONNECT_ACCOUNT_DELETION_ENABLED)" \
+		MACOS_VARIANT="$${MACOS_VARIANT:-macos-x64-direct}" \
+		MACOS_PACKAGE_FORMATS="$${MACOS_PACKAGE_FORMATS:-dmg,zip,pkg}" \
 		DMG_NAME="$(basename $(DMG_NAME))-x86_64.dmg" \
 		"$(RUN_TARGET_SCRIPT)" macos-intel
+
+package-macos-from-app: check-macos
+	@./build_scripts/package_macos_artifacts.sh \
+		--app-bundle "$${MACOS_APP_BUNDLE:-build/macos/Build/Products/Release/xconnect.app}" \
+		--arch "$${ARCH:-$(if $(filter x86_64,$(UNAME_M)),x64,arm64)}" \
+		--variant "$${MACOS_VARIANT:-macos-$(if $(filter x86_64,$(UNAME_M)),x64,arm64)-direct}" \
+		--formats "$${MACOS_PACKAGE_FORMATS:-dmg,zip,pkg}" \
+		--output-dir "$${MACOS_OUTPUT_DIR:-build/macos}" \
+		--dmg-name "$(DMG_NAME)"
 
 package-mac: check-flutter check-macos check-git-submodules ## Build macOS release + DMG (native arch)
 	@if [ "$(UNAME_M)" = "arm64" ]; then \

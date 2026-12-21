@@ -1,22 +1,20 @@
 #!/usr/bin/env pwsh
+[CmdletBinding()]
+param(
+    [string]$RuntimeBundleDir = "",
+    [string]$PayloadManifestPath = "",
+    [string]$OutputPath = "",
+    [string]$Arch = "x64",
+    [string]$Variant = "windows-x64-standard"
+)
+
 $ErrorActionPreference = "Stop"
 
 . (Join-Path $PSScriptRoot "windows_bundle_utils.ps1")
 
-function Get-XConnectProjectRoot {
-    return (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-}
-
 function Get-XConnectVersion {
-    $projectRoot = Get-XConnectProjectRoot
-    $pubspecPath = Join-Path $projectRoot "pubspec.yaml"
-    $versionLine = Select-String -Path $pubspecPath -Pattern '^version:\s*(.+)$' | Select-Object -First 1
-    if (-not $versionLine) {
-        throw "Unable to find version in $pubspecPath"
-    }
-
-    $rawVersion = $versionLine.Matches[0].Groups[1].Value.Trim()
-    return ConvertTo-XConnectMsiVersion -Version $rawVersion
+    $versionInfo = Get-XConnectPubspecVersionInfo
+    return $versionInfo.MsiVersion
 }
 
 function Ensure-WixCli {
@@ -141,26 +139,38 @@ function Emit-DirectoryContents {
     return $lines
 }
 
-$releaseDir = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\build\windows\x64\runner\Release"))
-New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+$resolved = Resolve-XConnectWindowsRuntimeBundle `
+    -RuntimeBundleDir $RuntimeBundleDir `
+    -PayloadManifestPath $PayloadManifestPath `
+    -Arch $Arch `
+    -Variant $Variant
 
-Copy-XConnectBridgeDll -ReleaseDir $releaseDir
-Copy-XConnectVcRuntime -ReleaseDir $releaseDir
-Copy-XConnectWintunDll -ReleaseDir $releaseDir
+$bundleDir = $resolved.RuntimeBundleDir
+$manifestPath = $resolved.PayloadManifestPath
 
 Ensure-WixCli
 
 $version = Get-XConnectVersion
 $projectRoot = Get-XConnectProjectRoot
-$installerDir = Join-Path $projectRoot "build\windows\x64\installer"
+$installerDir = Join-Path $projectRoot "build\windows\$Arch\installer"
 $wxsPath = Join-Path $installerDir "xconnect.wxs"
 $licenseRtfPath = Join-Path $installerDir "license.rtf"
-$msiPath = Join-Path $releaseDir "xconnect-windows.msi"
+$msiPath = if ([string]::IsNullOrWhiteSpace($OutputPath)) {
+    [System.IO.Path]::GetFullPath((Join-Path $projectRoot "build\windows\$Arch\packages\xconnect-windows.msi"))
+} else {
+    [System.IO.Path]::GetFullPath($OutputPath)
+}
 
-if (Test-Path $installerDir) {
-    Remove-Item -Recurse -Force $installerDir
+$msiOutputDir = Split-Path -Parent $msiPath
+if ($msiOutputDir.TrimEnd('\') -ieq $bundleDir.TrimEnd('\')) {
+    throw "MSI output path must be outside the immutable runtime bundle directory: $bundleDir"
+}
+
+if (Test-Path -LiteralPath $installerDir) {
+    Remove-Item -LiteralPath $installerDir -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $installerDir | Out-Null
+New-Item -ItemType Directory -Force -Path $msiOutputDir | Out-Null
 
 $licenseText = Get-Content -Raw -Path (Join-Path $projectRoot "LICENSE")
 $escapedLicenseText = $licenseText.Replace("\", "\\").Replace("{", "\{").Replace("}", "\}")
@@ -168,22 +178,26 @@ $escapedLicenseText = $escapedLicenseText -replace "`r?`n", "\par`n"
 $licenseRtf = "{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\f0\fs18 $escapedLicenseText}"
 [System.IO.File]::WriteAllText($licenseRtfPath, $licenseRtf, [System.Text.Encoding]::ASCII)
 
-$files = Get-ChildItem -Path $releaseDir -File -Recurse | Sort-Object FullName
+$files = Get-ChildItem -LiteralPath $bundleDir -File -Recurse | Sort-Object FullName
 if (-not $files) {
-    throw "No files found in $releaseDir for MSI packaging."
+    throw "No files found in $bundleDir for MSI packaging."
 }
 
 $directorySet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $directorySet.Add("") | Out-Null
 $filesByDirectory = @{}
 $componentRefs = New-Object System.Collections.Generic.List[string]
+$packagedRelativePaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 
 foreach ($file in $files) {
-    if ($file.Extension -ieq ".msi") {
-        continue
+    if ($file.Extension -iin @(".msi", ".zip", ".msix", ".msixbundle", ".appx", ".appxbundle")) {
+        throw "Unexpected foreign package found inside immutable runtime bundle: $($file.FullName)"
     }
 
-    $relativePath = [System.IO.Path]::GetRelativePath($releaseDir, $file.FullName)
+    $relativePath = [System.IO.Path]::GetRelativePath($bundleDir, $file.FullName)
+    $normalizedRelative = $relativePath -replace '\\', '/'
+    $packagedRelativePaths.Add($normalizedRelative) | Out-Null
+
     $relativeDirectory = [System.IO.Path]::GetDirectoryName($relativePath)
     if ($null -eq $relativeDirectory -or $relativeDirectory -eq ".") {
         $relativeDirectory = ""
@@ -196,8 +210,8 @@ foreach ($file in $files) {
     }
     $filesByDirectory[$relativeDirectory].Add([PSCustomObject]@{
         RelativePath = $relativePath
-        FullName = $file.FullName
-        Name = $file.Name
+        FullName     = $file.FullName
+        Name         = $file.Name
     }) | Out-Null
 
     if (-not [string]::IsNullOrWhiteSpace($relativeDirectory)) {
@@ -214,6 +228,12 @@ foreach ($file in $files) {
 
     $componentId = Convert-ToComponentId -RelativePath $relativePath
     $componentRefs.Add("      <ComponentRef Id=`"$componentId`" />") | Out-Null
+}
+
+foreach ($requiredRel in (Get-XConnectRequiredWindowsRuntimeFiles -IncludeVcRuntime:$true)) {
+    if (-not $packagedRelativePaths.Contains($requiredRel)) {
+        throw "Required runtime payload file missing from MSI harvest: $requiredRel"
+    }
 }
 
 $directories = @($directorySet) | Sort-Object
@@ -271,15 +291,34 @@ $($componentRefs -join [Environment]::NewLine)
 
 Set-Content -Path $wxsPath -Value $wxsContent -Encoding UTF8
 
-if (Test-Path $msiPath) {
-    Remove-Item -Force $msiPath
+if (Test-Path -LiteralPath $msiPath) {
+    Remove-Item -LiteralPath $msiPath -Force
 }
 
 wix extension add -g WixToolset.UI.wixext/5.0.2
-wix build $wxsPath -arch x64 -ext WixToolset.UI.wixext -bindpath $installerDir -out $msiPath
+wix build $wxsPath -arch $Arch -ext WixToolset.UI.wixext -bindpath $installerDir -out $msiPath
 
-if (-not (Test-Path $msiPath)) {
+if (-not (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
     throw "Failed to create MSI package at $msiPath"
 }
 
-Write-Host "MSI created successfully: $msiPath"
+Assert-XConnectWindowsRuntimeBundleUnchanged -RuntimeBundleDir $bundleDir -PayloadManifestPath $manifestPath
+
+Invoke-XConnectRecordArtifactProvenance `
+    -ArtifactPath $msiPath `
+    -PayloadManifestPath $manifestPath `
+    -Channel "github-direct" `
+    -Format "msi" `
+    -AllowedDiffs @("outer-wrapper") `
+    -Metadata @{ msiVersion = $version }
+
+Invoke-XConnectVerifyArtifactProvenance `
+    -ArtifactPath $msiPath `
+    -PayloadManifestPath $manifestPath `
+    -Arch $Arch `
+    -Variant $Variant `
+    -Channel "github-direct" `
+    -Format "msi" `
+    -AllowedDiffs @("outer-wrapper")
+
+Write-Host "MSI created and verified successfully: $msiPath"

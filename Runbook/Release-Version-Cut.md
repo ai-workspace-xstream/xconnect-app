@@ -29,11 +29,17 @@ flutter analyze     # 必须零 issue
 
 ## Step 2：更新版本号
 
-编辑 `pubspec.yaml`：
+编辑 `pubspec.yaml`（`X.Y.Z+BUILD` 为五平台唯一版本事实源，每次正式发布必须递增 `+BUILD`）：
 
 ```yaml
-version: X.Y.Z-BUILD
+version: X.Y.Z+BUILD
 ```
+
+版本号将自动映射到五平台（详见 [docs/release-unification-matrix.md](../docs/release-unification-matrix.md)）：
+- Windows MSI: `X.Y.BUILD`；Windows Store MSIX: `X.Y.BUILD.0`
+- macOS / iOS (`Runner` 与 `PacketTunnel.appex`): `CFBundleShortVersionString=X.Y.Z`、`CFBundleVersion=BUILD`
+- Linux DEB / RPM: `version=X.Y.Z`、`release=BUILD`
+- Android: `versionName=X.Y.Z`、`versionCode=BUILD`
 
 更新 `CHANGELOG.md`：
 
@@ -49,7 +55,7 @@ version: X.Y.Z-BUILD
 
 ```bash
 git add pubspec.yaml CHANGELOG.md
-git commit -m "chore: bump version to X.Y.Z-BUILD"
+git commit -m "chore(release): bump version to X.Y.Z+BUILD"
 git push origin main
 ```
 
@@ -87,11 +93,12 @@ git push origin vX.Y.Z
 
 ## Step 6：验证 Checklist
 
-- [ ] `pubspec.yaml` 版本 = tag = app bundle 版本
+- [ ] `pubspec.yaml` 版本 = tag = 五平台包版本（见 `release-manifest.json` 的 `platformVersionMap`）
 - [ ] `CHANGELOG.md` 已更新
 - [ ] `release/vX.Y` 分支已在 GitHub 上创建并保护
-- [ ] App Store Connect / DMG 已上传
-- [ ] CI 绿灯（若有）
+- [ ] `.github/workflows/build-and-release.yml` 绿灯，且 `verify-release-provenance`（含唯一 `release-manifest.json`）与 `sync-release-matrix`（含 `verify_distribution_consistency.py` 跨渠道实测哈希核对）均通过
+- [ ] 正式 tag 未覆盖历史正式发布（需修复时须递增 `+BUILD` 切新 tag，禁止静默替换）
+- [ ] 商店渠道（TestFlight -> App Store 同一构建晋级、Google Play 内部测试轨 AAB、Microsoft Store 同源 MSIX）及五平台实机验收记录已按 [docs/release-unification-matrix.md](../docs/release-unification-matrix.md) 登记（未执行项必须如实标记 `未验证`）
 
 ---
 

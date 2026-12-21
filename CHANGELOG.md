@@ -1,5 +1,7 @@
 # Unreleased
 
+- Unify five-platform release governance across Windows, macOS, Linux, iOS, and Android: converge duplicate tag/MSIX workflows onto a single canonical `build-and-release.yml` pipeline, share one immutable compiled runtime per platform × arch × variant across package formats, enforce canonical `release-manifest.json` provenance and immutability gates before publishing, verify post-mirror downloaded artifact SHA-256 consistency across GitHub Releases, OSS, and R2, and document the distribution matrix and acceptance record in `docs/release-unification-matrix.md`.
+
 - Fix Windows TUN startup DNS loops, migrate the managed DNS detour to `streamSettings.sockopt.dialerProxy`, and ensure the tunnel releases its routes and DNS when disconnecting, closing the window, quitting from the tray, or when the app exits unexpectedly (1.1.5+29).
 
 - Update `go_core` dependency `github.com/klauspost/compress` and pin official `libXray` (`69def19`, requiring Go `1.27.3`) across desktop and mobile builds (1.1.5+29).
