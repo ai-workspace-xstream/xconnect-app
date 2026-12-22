@@ -361,7 +361,7 @@ for fmt in "${FORMAT_LIST[@]}"; do
           ln -sf "macos/${DMG_NAME}" "$PROJECT_ROOT/build/${symlink_name}"
         fi
       fi
-      record_and_verify_provenance "$BUILT_DMG" dmg outer-wrapper signature
+      record_and_verify_provenance "$BUILT_DMG" dmg outer-wrapper signature store-metadata
       echo "Packaged macOS DMG: $BUILT_DMG"
       ;;
 
@@ -380,7 +380,7 @@ for fmt in "${FORMAT_LIST[@]}"; do
         echo "ZIP packaging failed: $BUILT_ZIP" >&2
         exit 1
       fi
-      record_and_verify_provenance "$BUILT_ZIP" zip outer-wrapper signature
+      record_and_verify_provenance "$BUILT_ZIP" zip outer-wrapper signature store-metadata
       echo "Packaged macOS ZIP: $BUILT_ZIP"
       ;;
 
@@ -403,11 +403,7 @@ for fmt in "${FORMAT_LIST[@]}"; do
         echo "PKG packaging failed: $BUILT_PKG" >&2
         exit 1
       fi
-      if [[ "$VARIANT" == *-appstore ]]; then
-        record_and_verify_provenance "$BUILT_PKG" pkg outer-wrapper signature store-metadata
-      else
-        record_and_verify_provenance "$BUILT_PKG" pkg outer-wrapper signature
-      fi
+      record_and_verify_provenance "$BUILT_PKG" pkg outer-wrapper signature store-metadata
       echo "Packaged macOS PKG: $BUILT_PKG"
       ;;
 
