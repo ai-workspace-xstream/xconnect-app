@@ -153,31 +153,48 @@ class _MobileLoginState extends State<MobileLogin> {
         theme.brightness == Brightness.light ? Colors.white : cs.surface;
     final isPrimary = !more && pending == null;
 
-    Widget pill(String key, VoidCallback action, {Widget? icon}) {
+    Widget pill(String key, VoidCallback action,
+        {Widget? icon, bool alignStart = false}) {
+      final useStart = alignStart && icon != null;
       return OutlinedButton(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(50),
+          padding: useStart ? const EdgeInsets.symmetric(horizontal: 24) : null,
           foregroundColor: cs.onSurface,
           backgroundColor: surface,
           shape: const StadiumBorder(),
         ),
         onPressed: busy ? null : action,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[icon, const SizedBox(width: 9)],
-            Flexible(
-              child: Text(t(key),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
+        child: useStart
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  SizedBox(width: 22, child: Center(child: icon)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(t(key),
+                        textAlign: TextAlign.start,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[icon, const SizedBox(width: 9)],
+                  Flexible(
+                    child: Text(t(key),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                ],
+              ),
       );
     }
 
-    Widget providerButton(String provider) {
+    Widget providerButton(String provider, {bool alignStart = false}) {
       final google = provider == 'google';
       return pill(
         google ? 'authGoogleApp' : 'authGithubApp',
@@ -188,6 +205,7 @@ class _MobileLoginState extends State<MobileLogin> {
             height: 20,
             excludeFromSemantics: true,
             color: google ? null : cs.onSurface),
+        alignStart: alignStart,
       );
     }
 
@@ -264,15 +282,17 @@ class _MobileLoginState extends State<MobileLogin> {
                           onPressed: busy ? null : () => run(send),
                           child: Text(t(sent ? 'authResend' : 'authSend'))),
                     ] else if (more) ...[
-                      providerButton('google'),
+                      providerButton('google', alignStart: true),
                       const SizedBox(height: 12),
-                      providerButton('github'),
+                      providerButton('github', alignStart: true),
                       const SizedBox(height: 12),
                       pill('authApple', () => run(() => browser('apple')),
-                          icon: const Icon(Icons.apple, size: 20)),
+                          icon: const Icon(Icons.apple, size: 20),
+                          alignStart: true),
                       const SizedBox(height: 12),
                       pill('authEmail', widget.onEmail,
-                          icon: const Icon(Icons.mail_outline, size: 20)),
+                          icon: const Icon(Icons.mail_outline, size: 20),
+                          alignStart: true),
                     ] else ...[
                       if (isIOS) ...[
                         pill('authApple', () => run(apple),

@@ -457,14 +457,15 @@ class _LoginScreenState extends State<LoginScreen> {
         onPressed: busy ? null : onPressed,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           foregroundColor: cs.onSurface,
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            icon,
-            const SizedBox(width: 9),
-            Flexible(child: Text(t(labelKey), textAlign: TextAlign.center)),
+            SizedBox(width: 22, child: Center(child: icon)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(t(labelKey), textAlign: TextAlign.start)),
           ],
         ),
       );
