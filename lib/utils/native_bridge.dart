@@ -31,6 +31,9 @@ class NativeBridge {
       _channel.invokeMethod<String>('browserSignIn', url.toString());
   static Future<Map<String, String>?> appleSignIn() =>
       _channel.invokeMapMethod<String, String>('appleSignIn');
+  static Future<Map<String, String>?> googleSignIn(String serverClientId) =>
+      _channel.invokeMapMethod<String, String>(
+          'googleSignIn', {'serverClientId': serverClientId});
   static const MethodChannel _channel =
       MethodChannel('plus.svc.xconnect/native');
   static const MethodChannel _loggerChannel = MethodChannel(

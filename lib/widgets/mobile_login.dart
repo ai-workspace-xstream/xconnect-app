@@ -60,6 +60,32 @@ class _MobileLoginState extends State<MobileLogin> {
     await accept(oauth, data, 'Apple');
   }
 
+  Future<void> googleNativeOrBrowser() async {
+    final oauth = MobileOAuth(client);
+    final clientId = await oauth.googleNativeClientId();
+    if (!mounted) return;
+    if (clientId != null) {
+      Map<String, String>? credentials;
+      var nativeAvailable = true;
+      try {
+        credentials = await NativeBridge.googleSignIn(clientId);
+      } on PlatformException catch (e) {
+        if (e.code != 'native_unavailable' && e.code != 'unavailable') rethrow;
+        nativeAvailable = false;
+      } on MissingPluginException {
+        nativeAvailable = false;
+      }
+      if (nativeAvailable) {
+        if (!mounted || credentials == null) return;
+        final data = await oauth.googleNative(credentials);
+        await accept(oauth, data, 'Google');
+        return;
+      }
+    }
+    if (!mounted) return;
+    await browser('google');
+  }
+
   Future<void> browser(String provider) async {
     final oauth = MobileOAuth(client);
     final data = await oauth.browser(provider,
@@ -139,7 +165,8 @@ class _MobileLoginState extends State<MobileLogin> {
       final google = provider == 'google';
       return pill(
         google ? 'authGoogleApp' : 'authGithubApp',
-        () => run(() => browser(provider)),
+        () => run(() =>
+            google && !isIOS ? googleNativeOrBrowser() : browser(provider)),
         icon: Image.asset('assets/auth/$provider.png',
             width: 20,
             height: 20,

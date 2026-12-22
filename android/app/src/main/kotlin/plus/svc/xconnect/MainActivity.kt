@@ -8,9 +8,23 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.MessageDigest
+import java.security.SecureRandom
+import kotlinx.coroutines.launch
 
 class MainActivity : FlutterFragmentActivity() {
     private var pendingBrowserSignIn: MethodChannel.Result? = null
@@ -70,6 +84,7 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(PacketTunnelController.vpnConsentState(this))
                 "openVpnSettings" -> result.success(openVpnSettings())
                 "browserSignIn" -> startBrowserSignIn(call.arguments as? String, result)
+                "googleSignIn" -> startGoogleSignIn(call.arguments, result)
                 "startNodeService", "stopNodeService", "performAction" -> result.success("Android not supported")
                 "checkNodeStatus" -> result.success(false)
                 else -> result.notImplemented()
@@ -86,6 +101,60 @@ class MainActivity : FlutterFragmentActivity() {
         if (preferences.getBoolean("vpn_notification_permission_requested", false)) return
         preferences.edit().putBoolean("vpn_notification_permission_requested", true).apply()
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun startGoogleSignIn(arguments: Any?, result: MethodChannel.Result) {
+        val serverClientId = (arguments as? Map<*, *>)?.get("serverClientId") as? String
+        if (serverClientId.isNullOrBlank() || !serverClientId.endsWith(".apps.googleusercontent.com")) {
+            result.error("native_unavailable", null, null)
+            return
+        }
+        val nonceBytes = ByteArray(32)
+        SecureRandom().nextBytes(nonceBytes)
+        val rawNonce = nonceBytes.joinToString("") { "%02x".format(it) }
+        val hashedNonce = MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val option = GetSignInWithGoogleOption.Builder(serverClientId)
+            .setNonce(hashedNonce)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(option)
+            .build()
+        lifecycleScope.launch {
+            try {
+                val response = CredentialManager.create(this@MainActivity).getCredential(
+                    context = this@MainActivity,
+                    request = request,
+                )
+                val credential = response.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    result.success(
+                        mapOf(
+                            "idToken" to googleIdTokenCredential.idToken,
+                            "nonce" to rawNonce,
+                        )
+                    )
+                } else {
+                    result.error("native_unavailable", "unexpected_credential", null)
+                }
+            } catch (_: GetCredentialCancellationException) {
+                result.success(null)
+            } catch (e: NoCredentialException) {
+                result.error("native_unavailable", e.javaClass.simpleName, null)
+            } catch (e: GetCredentialUnsupportedException) {
+                result.error("native_unavailable", e.javaClass.simpleName, null)
+            } catch (e: GetCredentialException) {
+                result.error("native_unavailable", e.javaClass.simpleName, null)
+            } catch (e: GoogleIdTokenParsingException) {
+                result.error("native_unavailable", e.javaClass.simpleName, null)
+            } catch (e: Throwable) {
+                result.error("native_unavailable", e.javaClass.simpleName, null)
+            }
+        }
     }
 
     private fun startBrowserSignIn(rawUrl: String?, result: MethodChannel.Result) {
