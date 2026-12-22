@@ -8,11 +8,17 @@ class AppleStoreException implements Exception {
   final int? statusCode;
 }
 
+typedef AppleStoreSender = Future<http.Response> Function(
+  http.Request Function(Map<String, String> headers) buildRequest,
+  Map<String, String> headers,
+);
+
 class AppleStore {
-  AppleStore(this.client, this.root, this.headers);
+  AppleStore(this.client, this.root, this.headers, {this.sendRequest});
   final http.Client client;
   final Uri root;
   final Map<String, String> headers;
+  final AppleStoreSender? sendRequest;
   static const channel = MethodChannel('plus.svc.xconnect/apple');
   static const _fatalSyncCodes = {
     'appleSessionExpired',
@@ -51,18 +57,24 @@ class AppleStore {
   }
 
   Future<http.Response> _send(String action, [String? signed]) async {
-    final request =
-        http.Request(signed == null ? 'GET' : 'POST', root.resolve(action))
-          ..followRedirects = false;
-    request.headers.addAll(headers);
-    if (signed != null) {
-      request.headers['Content-Type'] = 'application/json';
-      request.body = jsonEncode({'signedTransactionInfo': signed});
+    http.Request buildRequest(Map<String, String> reqHeaders) {
+      final request =
+          http.Request(signed == null ? 'GET' : 'POST', root.resolve(action))
+            ..followRedirects = false;
+      request.headers.addAll(reqHeaders);
+      if (signed != null) {
+        request.headers['Content-Type'] = 'application/json';
+        request.body = jsonEncode({'signedTransactionInfo': signed});
+      }
+      return request;
     }
-    final response = await client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 20));
+
+    final response = sendRequest != null
+        ? await sendRequest!(buildRequest, headers)
+        : await client
+            .send(buildRequest(headers))
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 20));
     if (response.statusCode == 401) {
       throw const AppleStoreException('appleSessionExpired', statusCode: 401);
     }
@@ -109,8 +121,12 @@ class AppleStore {
     return [for (final row in rows!) Map<String, String>.from(row as Map)];
   }
 
-  Future<String> transact(String action, Map<String, Object> args,
-      {String? id}) async {
+  Future<String> transact(
+    String action,
+    Map<String, Object> args, {
+    String? id,
+    Set<String>? syncedKeys,
+  }) async {
     if (id != null && !(args['ids'] as List).contains(id)) {
       throw const FormatException();
     }
@@ -124,14 +140,32 @@ class AppleStore {
     if (result == 'chinaStorefront') return 'appleChinaStorefront';
     if ((result as List).isEmpty) return 'appleEmpty';
     var failed = false;
+    var anySynced = false;
+    var anyFresh = false;
     for (final row in result) {
       try {
         final signed = row['jws'] as String;
         if (signed.split('.').length != 3) throw const FormatException();
+        final alreadyFinished = row['alreadyFinished'] == 'true';
+        final txKey = '${args['token']}:${row['id'] ?? ''}:${signed.hashCode}';
+        if (alreadyFinished &&
+            syncedKeys != null &&
+            syncedKeys.contains(txKey)) {
+          continue;
+        }
         await _send('sync', signed);
-        if (await channel.invokeMethod<bool>('finish', {'jws': signed}) !=
-            true) {
-          failed = true;
+        if (alreadyFinished) {
+          syncedKeys?.add(txKey);
+          anySynced = true;
+        } else {
+          if (await channel.invokeMethod<bool>('finish', {'jws': signed}) !=
+              true) {
+            failed = true;
+          } else {
+            syncedKeys?.add(txKey);
+            anySynced = true;
+            anyFresh = true;
+          }
         }
       } on AppleStoreException catch (e) {
         if (_fatalSyncCodes.contains(e.code)) return e.code;
@@ -140,6 +174,9 @@ class AppleStore {
         failed = true;
       }
     }
-    return failed ? 'appleRetry' : 'appleDone';
+    if (failed) return 'appleRetry';
+    if (!anySynced) return 'appleEmpty';
+    if (!anyFresh && action == 'unfinished') return 'appleSilentDone';
+    return 'appleDone';
   }
 }

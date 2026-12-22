@@ -157,4 +157,62 @@ void main() {
     expect(events,
         ['/api/account/apple/catalog', 'purchase', 'purchase', 'restore']);
   });
+
+  test(
+      'alreadyFinished entitlement syncs silently without finish and deduplicates',
+      () async {
+    final syncedKeys = <String>{};
+    final args = await store.catalog();
+    reply = [
+      {
+        'id': 'tx-finished-1',
+        'jws': 'signed.payload.signature',
+        'alreadyFinished': 'true',
+      }
+    ];
+    expect(
+      await store.transact('unfinished', args, syncedKeys: syncedKeys),
+      'appleSilentDone',
+    );
+    expect(events, isNot(contains('finish')));
+    expect(events.where((e) => e == '/api/account/apple/sync').length, 1);
+
+    // Second pass with the same syncedKeys skips duplicate sync POST.
+    expect(
+      await store.transact('unfinished', args, syncedKeys: syncedKeys),
+      'appleEmpty',
+    );
+    expect(events.where((e) => e == '/api/account/apple/sync').length, 1);
+  });
+
+  test('sendRequest callback is invoked for both catalog and sync', () async {
+    final intercepted = <String>[];
+    final customStore = AppleStore(
+      MockClient((_) async => throw StateError('should use sendRequest')),
+      Uri.https('example.org', '/api/account/apple/'),
+      {'Authorization': 'Bearer session'},
+      sendRequest: (buildRequest, headers) async {
+        final req = buildRequest(headers);
+        intercepted.add('${req.method} ${req.url.path}');
+        if (req.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'appAccountToken': token,
+              'products': [
+                {'productId': id, 'planId': 'PLUS'},
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{"ok":true}', 200);
+      },
+    );
+    final args = await customStore.catalog();
+    expect(await customStore.transact('restore', args), 'appleDone');
+    expect(intercepted, [
+      'GET /api/account/apple/catalog',
+      'POST /api/account/apple/sync',
+    ]);
+  });
 }

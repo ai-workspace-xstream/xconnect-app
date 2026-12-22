@@ -20,11 +20,17 @@ class ApplePlans extends StatefulWidget {
   final VoidCallback? onReauthenticate;
   final http.Client? client;
 
+  @visibleForTesting
+  static void resetReconciledCacheForTesting() {
+    _ApplePlansState._reconciledEntitlementKeys.clear();
+  }
+
   @override
   State<ApplePlans> createState() => _ApplePlansState();
 }
 
-class _ApplePlansState extends State<ApplePlans> {
+class _ApplePlansState extends State<ApplePlans> with WidgetsBindingObserver {
+  static final Set<String> _reconciledEntitlementKeys = <String>{};
   late final http.Client client;
   late final bool _ownsClient;
   bool busy = false, queued = false, _expanded = true, _chinaStorefront = false;
@@ -34,6 +40,7 @@ class _ApplePlansState extends State<ApplePlans> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownsClient = widget.client == null;
     client = widget.client ?? http.Client();
     AppleStore.channel.setMethodCallHandler((call) async {
@@ -48,9 +55,17 @@ class _ApplePlansState extends State<ApplePlans> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppleStore.channel.setMethodCallHandler(null);
     if (_ownsClient) client.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(run('products'));
+    }
   }
 
   String _specForItem(String Function(String) t, Map<String, String> item) {
@@ -90,7 +105,7 @@ class _ApplePlansState extends State<ApplePlans> {
       final session = SessionManager.instance;
       final bearer = session.sessionToken ?? '';
       final cookie = session.cookie ?? '';
-      if (session.baseUrl.value != SessionManager.defaultWorkspaceEndpoint ||
+      if (!SessionManager.isDefaultWorkspaceEndpoint(session.baseUrl.value) ||
           !session.isLoggedIn ||
           (bearer.isEmpty && cookie.isEmpty)) {
         throw const AppleStoreException('appleSessionExpired', statusCode: 401);
@@ -105,19 +120,30 @@ class _ApplePlansState extends State<ApplePlans> {
         message = 'appleChinaStorefront';
         return;
       }
-      final store =
-          AppleStore(client, session.buildEndpoint('/api/account/apple/'), {
-        if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
-        if (cookie.isNotEmpty) 'Cookie': cookie,
-      });
+      final store = AppleStore(
+        client,
+        session.buildEndpoint('/api/account/apple/'),
+        {
+          if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
+          if (cookie.isNotEmpty) 'Cookie': cookie,
+        },
+        sendRequest: (buildRequest, headers) =>
+            session.sendWithSessionRecovery(client, buildRequest, headers),
+      );
       final args = await store.catalog();
       if (!mounted) return;
       if (id != null && token != args['token']) throw const FormatException();
       final loading = action == 'products';
-      final status =
-          await store.transact(loading ? 'unfinished' : action, args, id: id);
+      final status = await store.transact(
+        loading ? 'unfinished' : action,
+        args,
+        id: id,
+        syncedKeys: loading || action == 'unfinished'
+            ? _reconciledEntitlementKeys
+            : null,
+      );
       if (!mounted) return;
-      if (status == 'appleDone') {
+      if (status == 'appleDone' || status == 'appleSilentDone') {
         widget.onSynced();
         if (!loading && !isChina) {
           final refreshed = await store.products(args);
@@ -133,13 +159,16 @@ class _ApplePlansState extends State<ApplePlans> {
         message = 'appleChinaStorefront';
         return;
       }
-      if (status != 'appleEmpty' || action == 'restore') message = status;
+      if ((status != 'appleEmpty' && status != 'appleSilentDone') ||
+          action == 'restore') {
+        message = status;
+      }
       if (loading) {
         token = args['token'] as String;
         if (isChina) {
           items = [];
           selectedId = null;
-          if (status == 'appleEmpty') {
+          if (status == 'appleEmpty' || status == 'appleSilentDone') {
             message = 'appleChinaStorefront';
           }
         } else {

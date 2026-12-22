@@ -84,6 +84,7 @@ class DesktopSyncService {
   DateTime? _lastResumeSyncAt;
   bool _initialized = false;
   bool _running = false;
+  bool _resyncRequested = false;
 
   @visibleForTesting
   void resetResumeSyncThrottleForTesting() => _lastResumeSyncAt = null;
@@ -127,11 +128,22 @@ class DesktopSyncService {
     return true;
   }
 
-  Future<DesktopSyncResult> syncNow({bool manual = false}) async {
+  Future<DesktopSyncResult> syncNow({
+    bool manual = false,
+    bool forceRefresh = false,
+  }) async {
     if (!SessionManager.instance.isLoggedIn) {
       return const DesktopSyncResult(success: false, message: '请先登录');
     }
-    if (_running) {
+    if (forceRefresh) {
+      _lastResumeSyncAt = null;
+      await NetworkAccessPolicy.instance.clearCachedAccess();
+      await _triggerServerSubscriptionRefresh();
+      if (_running) {
+        _resyncRequested = true;
+        return const DesktopSyncResult(success: false, message: '同步进行中');
+      }
+    } else if (_running) {
       return const DesktopSyncResult(success: false, message: '同步进行中');
     }
     _running = true;
@@ -419,10 +431,42 @@ class DesktopSyncService {
     } finally {
       _running = false;
       syncing.value = false;
-      if (generation != SessionManager.instance.generation &&
-          SessionManager.instance.isLoggedIn) {
+      final needsFollowUp =
+          _resyncRequested || generation != SessionManager.instance.generation;
+      _resyncRequested = false;
+      if (needsFollowUp && SessionManager.instance.isLoggedIn) {
         unawaited(syncNow());
       }
+    }
+  }
+
+  /// Best-effort server cache refresh after a subscription change. Never
+  /// blocks or fails client sync on older servers that do not expose it.
+  Future<void> _triggerServerSubscriptionRefresh() async {
+    final session = SessionManager.instance;
+    if (!session.isLoggedIn ||
+        SessionManager.normalizeWorkspaceEndpoint(session.baseUrl.value) ==
+            null) {
+      return;
+    }
+    try {
+      final headers = <String, String>{'Accept': 'application/json'};
+      if ((session.sessionToken ?? '').trim().isNotEmpty) {
+        headers['Authorization'] = 'Bearer ${session.sessionToken!.trim()}';
+      }
+      if ((session.cookie ?? '').trim().isNotEmpty) {
+        headers['Cookie'] = session.cookie!.trim();
+      }
+      final endpoint = session.buildEndpoint('/api/auth/subscriptions/refresh');
+      await session.sendWithSessionRecovery(
+        client,
+        (reqHeaders) => http.Request('POST', endpoint)
+          ..followRedirects = false
+          ..headers.addAll(reqHeaders),
+        headers,
+      );
+    } catch (_) {
+      // Ignore network/404 errors; subsequent syncNow reads authoritative state.
     }
   }
 

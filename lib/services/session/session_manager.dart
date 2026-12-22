@@ -134,7 +134,16 @@ class SessionManager {
         (uri.hasPort && (uri.port < 1 || uri.port > 65535))) {
       return null;
     }
-    final endpoint = uri.toString().replaceFirst(RegExp(r'/+$'), '');
+    final normalizedHost = uri.host.toLowerCase();
+    if (normalizedHost == 'accounts.svc.plus' &&
+        !uri.hasPort &&
+        (uri.path.isEmpty || uri.path == '/')) {
+      return defaultWorkspaceEndpoint;
+    }
+    final endpoint = uri
+        .replace(host: normalizedHost)
+        .toString()
+        .replaceFirst(RegExp(r'/+$'), '');
     if (endpoint == 'https://xconnect.svc.plus/register' ||
         endpoint ==
             'https://github.com/ai-workspace-xstream/xconnect-edge-agent') {
@@ -142,6 +151,9 @@ class SessionManager {
     }
     return endpoint;
   }
+
+  static bool isDefaultWorkspaceEndpoint(String url) =>
+      normalizeWorkspaceEndpoint(url) == defaultWorkspaceEndpoint;
 
   Uri buildEndpoint(String path) {
     final root = normalizeWorkspaceEndpoint(baseUrl.value);
@@ -209,6 +221,65 @@ class SessionManager {
     // One bounded retry also permits recovery from a transient rejected read.
     if (requestGeneration != generation) return response;
     return get(headers);
+  }
+
+  /// Sends an arbitrary HTTP request (GET/POST/etc.) with the same bounded
+  /// 401 session recovery as [getWithSessionRecovery]. Each attempt invokes
+  /// [buildRequest] so streamed request bodies are never reused.
+  Future<http.Response> sendWithSessionRecovery(
+    http.Client client,
+    http.Request Function(Map<String, String> headers) buildRequest,
+    Map<String, String> headers,
+  ) async {
+    final requestGeneration = generation;
+    Future<http.Response> send(Map<String, String> requestHeaders) => client
+        .send(buildRequest(requestHeaders))
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 20));
+    var response = await send(headers);
+    if (response.statusCode != 401 || requestGeneration != generation) {
+      return response;
+    }
+    final cookieToken =
+        RegExp(r'xc_session=([^;\s,]+)').firstMatch(_cookie ?? '')?.group(1);
+    if (cookieToken != null && cookieToken != _sessionToken) {
+      final cookieHeaders = Map<String, String>.from(headers)
+        ..remove('Authorization');
+      response = await send(cookieHeaders);
+      if (requestGeneration != generation) return response;
+      if (response.statusCode == 200) {
+        await _saveRecoveredToken(cookieToken, requestGeneration);
+        headers['Authorization'] = 'Bearer $cookieToken';
+        return response;
+      }
+      if (response.statusCode != 401) return response;
+    }
+    final refreshToken = _refreshToken;
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      final refreshed = await client
+          .post(
+            buildEndpoint('/api/auth/token/refresh'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refreshToken}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (requestGeneration != generation) return response;
+      if (refreshed.statusCode == 200) {
+        final token = _extractSessionToken(_parseBody(refreshed.body));
+        if (token != null) {
+          await _saveRecoveredToken(token, requestGeneration);
+          if (requestGeneration != generation) return response;
+          headers['Authorization'] = 'Bearer $token';
+          return send(headers);
+        }
+      } else if (refreshed.statusCode == 408 ||
+          refreshed.statusCode == 429 ||
+          refreshed.statusCode >= 500) {
+        throw const SessionRefreshUnavailableException();
+      }
+    }
+    if (requestGeneration != generation) return response;
+    return send(headers);
   }
 
   Future<void> _saveRecoveredToken(String token, int expectedGeneration) async {

@@ -202,6 +202,23 @@ private final class AppleStore {
           rows[id] = row
         }
       }
+      if call.method == "unfinished" {
+        // Read-only local StoreKit 2 entitlement reconciliation (never prompts).
+        for await value in StoreKit.Transaction.currentEntitlements {
+          guard case .verified(let transaction) = value,
+                transaction.revocationDate == nil,
+                ids.contains(transaction.productID),
+                transaction.appAccountToken == token else { continue }
+          let id = String(transaction.id)
+          if rows[id] == nil {
+            rows[id] = [
+              "id": id,
+              "jws": value.jwsRepresentation,
+              "alreadyFinished": "true",
+            ]
+          }
+        }
+      }
       if rows.isEmpty && foreignEntitlement && call.method == "restore" {
         return "accountMismatch"
       }
