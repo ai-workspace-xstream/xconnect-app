@@ -1,6 +1,10 @@
 # XConnect 1.2.1 五端界面
 
-iOS、Android、macOS、Windows、Linux 共用 AppTheme.lightTheme 和 AppTheme.darkTheme。浅色背景为 `#FCFCFE`，主文字为 `#252635`，次文字为 `#535565`，主操作为 `#4454D6`。主操作色在白底、页面浅底和淡紫选中底上的对比度分别约为 6.03、5.88、5.19。深色沿用原有高对比度配色。
+iOS、Android、macOS、Windows、Linux 共用 AppTheme.lightTheme 和 AppTheme.darkTheme。浅色背景为 `#F5F9FD`，主文字为 `#182D42`，次文字为 `#4F6377`，主操作为 `#216199`。主操作色在白底、页面浅底和淡蓝选中底上的对比度分别约为 6.49、6.14、5.65。
+
+已连接状态使用勾形图标和文字，操作按钮切换为淡蓝底 `#DFEFFC`，搭配深蓝文字 `#164A76`。浅色模式下这组文字与背景的对比度为 7.86，深色模式下对应配色为 9.27。
+
+首页与登录页使用同一张 `assets/logo.png`。`assets/logo.svg` 保留源图。iOS 图标用不透明满幅背景，由系统裁圆角。Android 适配动态图标遮罩。macOS、Windows 和 Linux 使用同一标志生成各自需要的尺寸。
 
 - 手机使用 GlassDock，依次为首页、连接器、设置。图标使用线框，选中时滑动浅色胶囊，保留语义标签及长按提示。底部预留系统手势安全区。
 - 宽屏及桌面使用相同图标和带文字的悬浮侧栏，保留帮助、关于。窗口较矮时可滚动。

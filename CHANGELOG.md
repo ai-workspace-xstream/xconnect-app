@@ -1,5 +1,9 @@
 # Unreleased
 
+## 1.2.1+34
+
+- Match the XConnect icon, Home header, and app palette across platforms. Connected states use pale blue surfaces with blue icons and text.
+
 ## 1.2.1+33
 
 - Share navigation icons and glass surfaces across desktop and mobile. Keep a scrollable, labeled rail for wide layouts.

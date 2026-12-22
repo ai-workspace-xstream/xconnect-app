@@ -85,7 +85,7 @@ void main() {
         find.text('Connect Account / Sign In'),
         find.text('Already have a config? Import directly'),
         find.text('Setup guide & troubleshooting'),
-        find.text('Hide guide'),
+        find.byTooltip('Hide guide'),
       ]) {
         await tester.ensureVisible(finder);
         await tester.tap(finder);
@@ -318,7 +318,7 @@ void main() {
       expect(find.byType(HomeEmptyOnboardingCard), findsOneWidget);
       expect(find.byType(FloatingActionButton), findsNothing);
 
-      await tester.tap(find.text('Hide guide'));
+      await tester.tap(find.byTooltip('Hide guide'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
 

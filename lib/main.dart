@@ -724,18 +724,38 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
-            title: isMobile
-                ? Text(_currentPageTitle(context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -.65))
-                : AppBreadcrumb(
-                    items: _currentBreadcrumbItems(context),
-                    compact: isMobile,
+            title: Row(
+              children: [
+                if (_currentIndex == 0) ...[
+                  Image.asset(
+                    'assets/logo.png',
+                    width: 32,
+                    height: 32,
+                    excludeFromSemantics: true,
                   ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: isMobile
+                      ? Text(
+                          _currentPageTitle(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -.65),
+                        )
+                      : AppBreadcrumb(
+                          items: _currentBreadcrumbItems(context),
+                          compact: isMobile,
+                        ),
+                ),
+              ],
+            ),
             actions: [
               GlassSurface(
                   child: Row(mainAxisSize: MainAxisSize.min, children: [

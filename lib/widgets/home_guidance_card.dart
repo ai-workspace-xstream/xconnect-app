@@ -58,40 +58,23 @@ class HomeEmptyOnboardingCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: xc.brandMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(color: xc.brandBorder),
-                  ),
+                Expanded(
                   child: Text(
-                    l10n.get('onboardingBadge'),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: xc.brand,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    l10n.get(headlineKey),
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
-                const Spacer(),
-                if (onDismissGuide != null)
-                  Tooltip(
-                    message: l10n.get('onboardingDismissTooltip'),
-                    child: TextButton(
-                      onPressed: onDismissGuide,
-                      child: Text(l10n.get('onboardingDismiss')),
-                    ),
+                if (onDismissGuide != null) ...[
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: onDismissGuide,
+                    tooltip: l10n.get('onboardingDismiss'),
+                    icon: const Icon(Icons.close_rounded, size: 20),
                   ),
+                ],
               ],
-            ),
-            const SizedBox(height: 14),
-            Text(
-              l10n.get(headlineKey),
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: cs.onSurface,
-                  ),
             ),
             const SizedBox(height: 6),
             Text(
