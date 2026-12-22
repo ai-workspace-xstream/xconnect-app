@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xconnect/services/session/mobile_oauth.dart';
+import 'package:xconnect/utils/global_config.dart';
 import 'package:xconnect/widgets/mobile_login.dart';
 import 'package:xconnect/l10n/app_localizations.dart';
 
@@ -81,26 +82,36 @@ void main() {
     await expectLater(() => auth.send(), throwsA(isA<AuthFailure>()));
     expect(requests.length, 4);
   });
-  testWidgets('guest import and email remain accessible without OAuth',
+  testWidgets('default connector login shows email, register and import only',
       (tester) async {
+    GlobalState.experimentalOAuthEnabled.value = false;
     var imported = false;
     var email = false;
+    var registered = false;
     await tester.pumpWidget(MaterialApp(
         localizationsDelegates: const [AppLocalizations.delegate],
         home: Scaffold(
             body: MobileLogin(
                 onEmail: () => email = true,
-                onRegister: () {},
+                onRegister: () => registered = true,
                 onLogin: (_) => fail('unexpected session'),
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () => imported = true))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Import configuration'));
-    expect(imported, isTrue);
-    await tester.tap(find.text('Other sign-in options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Email or username'));
+    expect(find.text('Sign in with Email'), findsOneWidget);
+    expect(find.text('Sign up with Email'), findsOneWidget);
+    expect(find.text('Import self-hosted config'), findsOneWidget);
+    expect(find.text('Advanced options'), findsNothing);
+    expect(find.text('Sign in with Google'), findsNothing);
+    expect(find.text('Sign in with GitHub'), findsNothing);
+    expect(find.text('Sign in with Apple (Global)'), findsNothing);
+
+    await tester.tap(find.text('Sign in with Email'));
     expect(email, isTrue);
+    await tester.tap(find.text('Sign up with Email'));
+    expect(registered, isTrue);
+    await tester.tap(find.text('Import self-hosted config'));
+    expect(imported, isTrue);
   });
 
   test('mobile OAuth supports apple custom scheme callback with S256 verifier',
@@ -219,8 +230,11 @@ void main() {
     expect(data, isNull);
   });
 
-  testWidgets('Android shows in-app Google, GitHub, Apple and email options',
+  testWidgets(
+      'Android shows OAuth providers inside Advanced options when experimental toggle is on',
       (tester) async {
+    GlobalState.experimentalOAuthEnabled.value = true;
+    addTearDown(() => GlobalState.experimentalOAuthEnabled.value = false);
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
         localizationsDelegates: const [AppLocalizations.delegate],
@@ -232,22 +246,27 @@ void main() {
                 onWeb: (_) => fail('Android must not fall back to web'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in with Google'), findsOneWidget);
-    expect(find.textContaining('web only'), findsNothing);
-    await tester.tap(find.text('Other sign-in options'));
+    expect(find.text('Sign in with Email'), findsOneWidget);
+    expect(find.text('Sign up with Email'), findsOneWidget);
+    expect(find.text('Import self-hosted config'), findsOneWidget);
+    expect(find.text('Advanced options'), findsOneWidget);
+    expect(find.text('Sign in with Google'), findsNothing);
+    expect(find.text('Sign in with GitHub'), findsNothing);
+    expect(find.text('Sign in with Apple (Global)'), findsNothing);
+
+    await tester.tap(find.text('Advanced options'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Sign in with GitHub'), findsOneWidget);
     expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
-    expect(find.text('For Apple Accounts outside mainland China only'),
-        findsNothing);
-    expect(find.text('Email or username'), findsOneWidget);
     expect(find.textContaining('web only'), findsNothing);
   });
 
   testWidgets(
-      'iOS keeps native Apple primary and shows Global Apple switch option',
+      'iOS keeps OAuth inside Advanced options when experimental toggle is on',
       (tester) async {
+    GlobalState.experimentalOAuthEnabled.value = true;
+    addTearDown(() => GlobalState.experimentalOAuthEnabled.value = false);
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.iOS),
         localizationsDelegates: const [AppLocalizations.delegate],
@@ -259,22 +278,22 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
-    expect(find.text('For Apple Accounts outside mainland China only'),
-        findsNothing);
-    await tester.tap(find.text('Other sign-in options'));
+    expect(find.text('Advanced options'), findsOneWidget);
+    expect(find.text('Sign in with Apple (Global)'), findsNothing);
+
+    await tester.tap(find.text('Advanced options'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Sign in with GitHub'), findsOneWidget);
     expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
-    expect(find.text('Email or username'), findsOneWidget);
-    expect(find.text('Use another Global Apple Account'), findsNothing);
     expect(find.textContaining('web only'), findsNothing);
   });
 
   testWidgets(
       'iOS shows fallback message and Global Apple switch when native Apple fails',
       (tester) async {
+    GlobalState.experimentalOAuthEnabled.value = true;
+    addTearDown(() => GlobalState.experimentalOAuthEnabled.value = false);
     const channel = MethodChannel('plus.svc.xconnect/native');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -297,6 +316,8 @@ void main() {
                 onLogin: (_) => fail('unexpected session'),
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Advanced options'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
 

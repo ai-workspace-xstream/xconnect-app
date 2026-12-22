@@ -24,7 +24,7 @@ class ApplePlans extends StatefulWidget {
 
 class _ApplePlansState extends State<ApplePlans> {
   final client = http.Client();
-  bool busy = false, queued = false, _expanded = true;
+  bool busy = false, queued = false, _expanded = true, _chinaStorefront = false;
   String? message, token, selectedId;
   List<Map<String, String>> items = [];
 
@@ -32,7 +32,11 @@ class _ApplePlansState extends State<ApplePlans> {
   void initState() {
     super.initState();
     AppleStore.channel.setMethodCallHandler((call) async {
-      if (call.method == 'updated') await run('unfinished');
+      if (call.method == 'updated') {
+        await run('unfinished');
+      } else if (call.method == 'storefrontChanged') {
+        await run('products');
+      }
     });
     unawaited(run('products'));
   }
@@ -86,6 +90,16 @@ class _ApplePlansState extends State<ApplePlans> {
           (bearer.isEmpty && cookie.isEmpty)) {
         throw const AppleStoreException('appleSessionExpired', statusCode: 401);
       }
+      final storefront = await AppleStore.currentStorefront();
+      if (!mounted) return;
+      if (AppleStore.isMainlandChinaStorefront(storefront)) {
+        _chinaStorefront = true;
+        items = [];
+        selectedId = null;
+        message = 'appleChinaStorefront';
+        return;
+      }
+      _chinaStorefront = false;
       final store =
           AppleStore(client, session.buildEndpoint('/api/account/apple/'), {
         if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
@@ -106,6 +120,13 @@ class _ApplePlansState extends State<ApplePlans> {
           items = refreshed;
           selectedId = _defaultSelection(refreshed);
         }
+      }
+      if (status == 'appleChinaStorefront') {
+        _chinaStorefront = true;
+        items = [];
+        selectedId = null;
+        message = 'appleChinaStorefront';
+        return;
       }
       if (status != 'appleEmpty' || action == 'restore') message = status;
       if (loading) {
@@ -452,6 +473,61 @@ class _ApplePlansState extends State<ApplePlans> {
                             ),
                           ),
                         ],
+                      ] else if (_chinaStorefront) ...[
+                        _buildStatusBanner(context, 'appleChinaStorefront'),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: busy ? null : () => run('products'),
+                            icon: const Icon(Icons.refresh, size: 18),
+                            label: Text(t('appleRecheckStorefront')),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          t('appleAutoRenewNotice'),
+                          textAlign: TextAlign.center,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: xc.mutedText,
+                                    fontSize: 11,
+                                  ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: xc.mutedText,
+                              ),
+                              onPressed: () => open(
+                                'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+                              ),
+                              child: Text(
+                                t('appleTerms'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Text('·',
+                                style: TextStyle(
+                                    color: xc.mutedText, fontSize: 11)),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: xc.mutedText,
+                              ),
+                              onPressed: () =>
+                                  open('https://xworktech.com/privacy/'),
+                              child: Text(
+                                t('applePrivacy'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
                       ] else ...[
                         if (items.isNotEmpty) ...[
                           for (var i = 0; i < items.length; i++) ...[

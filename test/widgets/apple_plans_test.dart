@@ -4,7 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xconnect/l10n/app_localizations.dart';
+import 'package:xconnect/services/apple_store.dart';
+import 'package:xconnect/services/session/session_manager.dart';
 import 'package:xconnect/utils/app_theme.dart';
 import 'package:xconnect/widgets/apple_plans.dart';
 
@@ -56,5 +59,43 @@ void main() {
     expect(zh.get('appleAutoRenewNotice'), contains('Apple 账户扣费'));
     expect(en.get('appleAutoRenewNotice'), contains('24 hours'));
     expect(en.get('appleAutoRenewNotice'), contains('Apple Account'));
+  });
+
+  testWidgets('ApplePlans blocks China storefront and shows recheck guidance',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'session.baseUrl': SessionManager.defaultWorkspaceEndpoint,
+      'session.token': 'test-token',
+      'session.username': 'tester@example.com',
+    });
+    await SessionManager.instance.init();
+    final calls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AppleStore.channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'storefront') return 'CHN';
+      return null;
+    });
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(AppleStore.channel, null);
+      SharedPreferences.setMockInitialValues({});
+      await SessionManager.instance.init();
+    });
+
+    await tester.pumpWidget(_wrap(ApplePlans(onSynced: () {})));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('中国大陆地区 Apple 账户'), findsOneWidget);
+    expect(find.text('重新检测 Apple 账户地区'), findsOneWidget);
+    expect(calls, contains('storefront'));
+    expect(calls, isNot(contains('purchase')));
+    expect(calls, isNot(contains('restore')));
+
+    await tester.tap(find.text('重新检测 Apple 账户地区'));
+    await tester.pumpAndSettle();
+    expect(
+        calls.where((m) => m == 'storefront').length, greaterThanOrEqualTo(2));
+    expect(calls, isNot(contains('purchase')));
   });
 }

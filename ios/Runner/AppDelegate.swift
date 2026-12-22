@@ -55,6 +55,7 @@ private final class AppleStore {
   static let shared = AppleStore()
   private var channel: FlutterMethodChannel?
   private var updates: Task<Void, Never>?
+  private var storefrontUpdates: Task<Void, Never>?
   private var outstanding: [String: StoreKit.Transaction] = [:]
 
   func register(_ messenger: FlutterBinaryMessenger) {
@@ -79,6 +80,24 @@ private final class AppleStore {
         }
       }
     }
+    storefrontUpdates?.cancel()
+    storefrontUpdates = Task {
+      for await _ in Storefront.updates {
+        channel?.invokeMethod("storefrontChanged", arguments: nil)
+      }
+    }
+  }
+
+  private func currentStorefrontCode() async -> String? {
+    if let storefront = await Storefront.current {
+      return storefront.countryCode.uppercased()
+    }
+    return nil
+  }
+
+  private func isMainlandChinaStorefront(_ code: String?) -> Bool {
+    guard let code = code?.uppercased() else { return false }
+    return code == "CHN" || code == "CN"
   }
 
   private enum Failure: Error { case invalid }
@@ -100,6 +119,9 @@ private final class AppleStore {
       }
       try await AppStore.showManageSubscriptions(in: scene)
       return true
+    }
+    if call.method == "storefront" {
+      return await currentStorefrontCode() ?? ""
     }
     guard let args = call.arguments as? [String: Any] else { throw Failure.invalid }
     if call.method == "finish" {
@@ -139,6 +161,9 @@ private final class AppleStore {
         ]
       }
     case "purchase":
+      if isMainlandChinaStorefront(await currentStorefrontCode()) {
+        return "chinaStorefront"
+      }
       guard ids.count == 1, let product = try await Product.products(for: ids).first,
             product.type == .autoRenewable else { throw Failure.invalid }
       switch try await product.purchase(options: [.appAccountToken(token)]) {
@@ -150,6 +175,9 @@ private final class AppleStore {
       @unknown default: throw Failure.invalid
       }
     case "restore", "unfinished":
+      if call.method == "restore", isMainlandChinaStorefront(await currentStorefrontCode()) {
+        return "chinaStorefront"
+      }
       var rows = [String: [String: String]]()
       var foreignEntitlement = false
       if call.method == "restore" {
