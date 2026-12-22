@@ -87,6 +87,14 @@ private final class AppleStore {
   }
 
   private func handle(_ call: FlutterMethodCall) async throws -> Any {
+    if call.method == "manageSubscriptions" {
+      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+        throw Failure.invalid
+      }
+      try await AppStore.showManageSubscriptions(in: scene)
+      return true
+    }
     guard let args = call.arguments as? [String: Any] else { throw Failure.invalid }
     if call.method == "finish" {
       guard let key = args["jws"] as? String,
@@ -98,8 +106,31 @@ private final class AppleStore {
           let ids = args["ids"] as? [String] else { throw Failure.invalid }
     switch call.method {
     case "products":
-      return try await Product.products(for: ids).filter { $0.type == .autoRenewable }.map {
-        ["id": $0.id, "name": $0.displayName, "price": $0.displayPrice]
+      var activeIds = Set<String>()
+      var foreignIds = Set<String>()
+      for await value in StoreKit.Transaction.currentEntitlements {
+        guard case .verified(let transaction) = value,
+              transaction.revocationDate == nil,
+              ids.contains(transaction.productID) else { continue }
+        if transaction.appAccountToken == token {
+          activeIds.insert(transaction.productID)
+        } else {
+          foreignIds.insert(transaction.productID)
+        }
+      }
+      let fetched = try await Product.products(for: ids).filter { $0.type == .autoRenewable }
+      let sorted = fetched.sorted {
+        (ids.firstIndex(of: $0.id) ?? Int.max) < (ids.firstIndex(of: $1.id) ?? Int.max)
+      }
+      return sorted.map {
+        [
+          "id": $0.id,
+          "name": $0.displayName,
+          "price": $0.displayPrice,
+          "description": $0.description,
+          "active": activeIds.contains($0.id) ? "true" : "false",
+          "foreignBound": foreignIds.contains($0.id) ? "true" : "false",
+        ]
       }
     case "purchase":
       guard ids.count == 1, let product = try await Product.products(for: ids).first,
@@ -114,18 +145,34 @@ private final class AppleStore {
       }
     case "restore", "unfinished":
       var rows = [String: [String: String]]()
+      var foreignEntitlement = false
       if call.method == "restore" {
         try await AppStore.sync()
         for await value in StoreKit.Transaction.currentEntitlements {
+          if case .verified(let transaction) = value,
+             ids.contains(transaction.productID),
+             transaction.appAccountToken != token {
+            foreignEntitlement = true
+            continue
+          }
           if let row = try record(value, token: token, ids: ids), let id = row["id"] {
             rows[id] = row
           }
         }
       }
       for await value in StoreKit.Transaction.unfinished {
+        if case .verified(let transaction) = value,
+           ids.contains(transaction.productID),
+           transaction.appAccountToken != token {
+          foreignEntitlement = true
+          continue
+        }
         if let row = try record(value, token: token, ids: ids), let id = row["id"] {
           rows[id] = row
         }
+      }
+      if rows.isEmpty && foreignEntitlement && call.method == "restore" {
+        return "accountMismatch"
       }
       return Array(rows.values)
     default: throw Failure.invalid

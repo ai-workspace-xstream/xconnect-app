@@ -13,12 +13,14 @@ void main() {
   final events = <String>[];
   late AppleStore store;
   var code = 200;
+  var responseBody = '';
   var finished = true;
   Object reply = [];
   setUp(() {
     events.clear();
     finished = true;
     code = 200;
+    responseBody = '';
     reply = [
       {'jws': 'signed.payload.signature'}
     ];
@@ -27,6 +29,7 @@ void main() {
       expect(req.headers['Cookie'], 'sid=test');
       events.add(req.url.path);
       if (req.method == 'GET') {
+        if (code == 401) return http.Response(responseBody, code);
         return http.Response(
             jsonEncode({
               'appAccountToken': token,
@@ -48,12 +51,13 @@ void main() {
       expect(req.method, 'POST');
       expect(jsonDecode(req.body),
           {'signedTransactionInfo': 'signed.payload.signature'});
-      return http.Response('', code);
+      return http.Response(responseBody, code);
     }), Uri.https('example.org', '/api/account/apple/'),
         {'Authorization': 'Bearer session', 'Cookie': 'sid=test'});
     messenger.setMockMethodCallHandler(AppleStore.channel, (call) async {
       events.add(call.method);
       if (call.method == 'finish') return finished;
+      if (call.method == 'manageSubscriptions') return true;
       expect(call.arguments['token'], token);
       if (call.method == 'purchase') expect(call.arguments['ids'], [id]);
       return reply;
@@ -87,6 +91,41 @@ void main() {
     expect(
         await store.transact('restore', await store.catalog()), 'appleRetry');
     expect(events, isNot(contains('finish')));
+  });
+  test('401 catalog throws appleSessionExpired', () async {
+    code = 401;
+    expect(
+      () => store.catalog(),
+      throwsA(
+        isA<AppleStoreException>()
+            .having((e) => e.code, 'code', 'appleSessionExpired'),
+      ),
+    );
+  });
+  test('403 invalid_claim returns appleAccountMismatch without finish',
+      () async {
+    final args = await store.catalog();
+    code = 403;
+    responseBody = jsonEncode({'error': 'invalid_claim'});
+    expect(await store.transact('restore', args), 'appleAccountMismatch');
+    expect(events, isNot(contains('finish')));
+  });
+  test('403 read_only_account returns appleReadOnly without finish', () async {
+    final args = await store.catalog();
+    code = 403;
+    responseBody = jsonEncode({'error': 'read_only_account'});
+    expect(await store.transact('purchase', args, id: id), 'appleReadOnly');
+    expect(events, isNot(contains('finish')));
+  });
+  test('native accountMismatch returns appleAccountMismatch', () async {
+    final args = await store.catalog();
+    reply = 'accountMismatch';
+    expect(await store.transact('restore', args), 'appleAccountMismatch');
+    expect(events, isNot(contains('finish')));
+  });
+  test('manageSubscriptions invokes native StoreKit sheet', () async {
+    expect(await AppleStore.manageSubscriptions(), isTrue);
+    expect(events, ['manageSubscriptions']);
   });
   test('cancel, pending and empty never sync', () async {
     final args = await store.catalog();
