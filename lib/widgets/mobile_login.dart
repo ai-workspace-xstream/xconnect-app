@@ -258,31 +258,49 @@ class _MobileLoginState extends State<MobileLogin> {
                         ),
                       ),
                     if (pending == null) ...[
-                      const SizedBox(height: 12),
-                      Wrap(
-                        alignment: WrapAlignment.center,
+                      const SizedBox(height: 16),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           TextButton.icon(
                             onPressed: busy ? null : widget.onRegister,
                             style: TextButton.styleFrom(
-                                foregroundColor: cs.onSurface),
+                              foregroundColor: cs.primary,
+                              minimumSize: const Size.fromHeight(48),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                            ),
                             iconAlignment: IconAlignment.end,
                             icon: const Icon(Icons.open_in_new, size: 15),
                             label: Text(t('authWeb')),
                           ),
-                          TextButton(
+                          TextButton.icon(
                             onPressed: busy ? null : widget.onImport,
                             style: TextButton.styleFrom(
-                                foregroundColor: cs.onSurface),
-                            child: Text(t('authGuest')),
+                              foregroundColor: cs.primary,
+                              minimumSize: const Size.fromHeight(48),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                            ),
+                            icon: const Icon(Icons.add_link_rounded, size: 17),
+                            label: Text(t('authGuest')),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(t('authConsent'),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontSize: 12)),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 300),
+                          child: Text(
+                            t('authConsent'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ],
                 ),

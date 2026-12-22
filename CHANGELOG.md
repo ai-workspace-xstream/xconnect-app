@@ -1,5 +1,7 @@
 # Unreleased
 
+- Refine registration and self-hosted import links on the mobile connector screen.
+
 - Simplify the mobile Connectors sign-in layout and keep account, registration, and guest import actions available.
 
 ## 1.2.1+35

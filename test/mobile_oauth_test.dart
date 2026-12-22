@@ -88,7 +88,7 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () => imported = true))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Import without signing in'));
+    await tester.tap(find.text('Import configuration'));
     expect(imported, isTrue);
     await tester.tap(find.text('Other sign-in options'));
     await tester.pumpAndSettle();
