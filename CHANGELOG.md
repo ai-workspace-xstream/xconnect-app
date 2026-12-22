@@ -1,5 +1,10 @@
 # Unreleased
 
+## 1.2.1+43
+
+- Make subscription-unavailable and expired fallback copy channel-neutral so sync errors never assume a subscription originated from Apple while clarifying that effective subscription status is synced from the server.
+- Log non-sensitive warnings when `/api/auth/network-access` returns `allowed: false` or HTTP `403` to aid cross-device sync diagnostics.
+
 ## 1.2.1+42
 
 - Harden default-on iOS Apple In-App Purchase synchronization with `https://accounts.svc.plus`: normalize `http://accounts.svc.plus/` and mixed-case hosts to the canonical HTTPS endpoint, recover expired sessions via `sendWithSessionRecovery`, silently reconcile active already-finished StoreKit 2 entitlements without prompting for Apple ID password, and re-detect App Store storefront on app resume.
