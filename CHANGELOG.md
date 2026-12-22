@@ -1,5 +1,9 @@
 # Unreleased
 
+## 1.2.1+35
+
+- Use Connectors as the mobile configuration import entry point.
+
 ## 1.2.1+34
 
 - Match the XConnect icon, Home header, and app palette across platforms. Connected states use pale blue surfaces with blue icons and text.

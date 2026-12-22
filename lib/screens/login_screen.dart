@@ -447,6 +447,12 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              if (_mobile && widget.onImport != null)
+                TextButton.icon(
+                  onPressed: widget.onImport,
+                  icon: const Icon(Icons.add_link_rounded),
+                  label: Text(context.l10n.get('onboardingImportConfig')),
+                ),
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,

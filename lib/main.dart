@@ -690,18 +690,16 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final isPhonePlatform = Platform.isIOS || Platform.isAndroid;
     final homePage = HomeScreen(
       onOpenConnectors: _openConnectorsTab,
-      onOpenImportConfig: _openImportConfigSheet,
+      onOpenImportConfig: isPhonePlatform ? null : _openImportConfigSheet,
       onOpenDiagnostics: _openDiagnosticsTab,
       onOpenHelp: _openHelpFromHome,
     );
     final loginPage = LoginScreen(
         onGoHome: _openHomeTab,
-        onImport: () {
-          _openHomeTab();
-          unawaited(_openImportConfigSheet());
-        });
+        onImport: isPhonePlatform ? _openImportConfigSheet : null);
 
     final desktopPages = <Widget>[
       homePage,
@@ -715,7 +713,6 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isPhonePlatform = Platform.isIOS || Platform.isAndroid;
         final isMobile =
             isPhonePlatform && constraints.maxWidth < _mobileBreakpoint;
         final destinations = _buildDestinations(context);
@@ -782,45 +779,40 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
                   },
                 ),
               ])),
-              const SizedBox(width: 8),
-              GlassSurface(
-                child: PopupMenuButton<_AddNodeMenuAction>(
-                  tooltip: context.l10n.get('addConfig'),
-                  position: PopupMenuPosition.under,
-                  offset: const Offset(0, 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  elevation: 8,
-                  color: Theme.of(context).colorScheme.surface,
-                  onSelected: _showAddNodeMenuAction,
-                  itemBuilder: (context) => [
-                    _buildAddNodeItem(
-                      context,
-                      action: _AddNodeMenuAction.manualInput,
-                      icon: Icons.edit,
-                      text: context.l10n.get('addNodeManualInput'),
+              if (!isPhonePlatform) ...[
+                const SizedBox(width: 8),
+                GlassSurface(
+                  child: PopupMenuButton<_AddNodeMenuAction>(
+                    tooltip: context.l10n.get('addConfig'),
+                    position: PopupMenuPosition.under,
+                    offset: const Offset(0, 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
-                    if (Platform.isAndroid || Platform.isIOS)
+                    elevation: 8,
+                    color: Theme.of(context).colorScheme.surface,
+                    onSelected: _showAddNodeMenuAction,
+                    itemBuilder: (context) => [
                       _buildAddNodeItem(
                         context,
-                        action: _AddNodeMenuAction.scanQr,
-                        icon: Icons.qr_code_scanner,
-                        text: context.l10n.get('addNodeScanQr'),
+                        action: _AddNodeMenuAction.manualInput,
+                        icon: Icons.edit,
+                        text: context.l10n.get('addNodeManualInput'),
                       ),
-                    _buildAddNodeItem(
-                      context,
-                      action: _AddNodeMenuAction.readClipboard,
-                      icon: Icons.content_paste,
-                      text: context.l10n.get('addNodeReadClipboard'),
-                    ),
-                  ],
-                  child: const SizedBox(
-                      width: 46,
-                      height: 46,
-                      child: Icon(Icons.add_rounded, size: 26)),
+                      _buildAddNodeItem(
+                        context,
+                        action: _AddNodeMenuAction.readClipboard,
+                        icon: Icons.content_paste,
+                        text: context.l10n.get('addNodeReadClipboard'),
+                      ),
+                    ],
+                    child: const SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: Icon(Icons.add_rounded, size: 26)),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(width: 16),
             ],
           ),
