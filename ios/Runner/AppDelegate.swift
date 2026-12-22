@@ -1,3 +1,5 @@
+import AuthenticationServices
+import CryptoKit
 import StoreKit
 import Flutter
 import UIKit
@@ -31,6 +33,10 @@ import UIKit
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { return }
       switch call.method {
+      case "browserSignIn":
+        AppleLogin.shared.startBrowser(call.arguments as? String, result)
+      case "appleSignIn":
+        AppleLogin.shared.start(result)
       case "writeConfigFiles":
         self.writeConfigFiles(call: call, result: result)
       case "startNodeService", "stopNodeService", "checkNodeStatus":
@@ -176,6 +182,106 @@ private final class AppleStore {
       }
       return Array(rows.values)
     default: throw Failure.invalid
+    }
+  }
+}
+
+@MainActor
+private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
+  ASAuthorizationControllerPresentationContextProviding, ASWebAuthenticationPresentationContextProviding {
+  static let shared = AppleLogin()
+  private var pending: FlutterResult?
+  private var anchor: UIWindow?
+  private var nonce = ""
+  private var controller: ASAuthorizationController?
+
+  private var browser: ASWebAuthenticationSession?
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    anchor ?? UIWindow()
+  }
+
+  func startBrowser(_ address: String?, _ result: @escaping FlutterResult) {
+    guard pending == nil, let url = URL(string: address ?? ""),
+          url.scheme == "https", url.host == "accounts.svc.plus", url.user == nil,
+          url.port == nil, ["/api/auth/oauth/mobile/google", "/api/auth/oauth/mobile/github"].contains(url.path),
+          let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+    pending = result
+    anchor = window
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "plus.svc.xconnect.auth") {
+      [weak self] callback, error in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        if let callback {
+          self.finish(callback.absoluteString)
+        } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+          self.finish(nil)
+        } else {
+          self.finish(FlutterError(code: "browser_failed", message: nil, details: nil))
+        }
+      }
+    }
+    browser = session
+    session.presentationContextProvider = self
+    if !session.start() {
+      finish(FlutterError(code: "browser_failed", message: nil, details: nil))
+    }
+  }
+
+  func start(_ result: @escaping FlutterResult) {
+    guard pending == nil, let window = UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else {
+      result(FlutterError(code: "unavailable", message: nil, details: nil))
+      return
+    }
+    pending = result
+    anchor = window
+    nonce = UUID().uuidString + UUID().uuidString
+    let request = ASAuthorizationAppleIDProvider().createRequest()
+    request.requestedScopes = [.email]
+    request.nonce = SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined()
+    let auth = ASAuthorizationController(authorizationRequests: [request])
+    controller = auth
+    auth.delegate = self
+    auth.presentationContextProvider = self
+    auth.performRequests()
+  }
+
+  func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+    anchor ?? UIWindow()
+  }
+
+  private func finish(_ value: Any?) {
+    let callback = pending
+    pending = nil
+    anchor = nil
+    nonce = ""
+    controller = nil
+    browser = nil
+    callback?(value)
+  }
+
+  func authorizationController(controller: ASAuthorizationController,
+    didCompleteWithAuthorization authorization: ASAuthorization) {
+    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+          let data = credential.identityToken, let token = String(data: data, encoding: .utf8)
+    else {
+      finish(FlutterError(code: "missing_identity", message: nil, details: nil))
+      return
+    }
+    finish(["identityToken": token, "nonce": nonce])
+  }
+
+  func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+    if (error as? ASAuthorizationError)?.code == .canceled {
+      finish(nil)
+    } else {
+      finish(FlutterError(code: "apple_authorization_failed", message: nil, details: nil))
     }
   }
 }

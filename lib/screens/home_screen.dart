@@ -1,3 +1,4 @@
+import '../widgets/glass_surface.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -1000,15 +1001,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(18),
   }) {
-    final xc = context.xColors;
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.standard),
       padding: padding,
-      decoration: BoxDecoration(
-        color: xc.cardBackground,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: xc.cardBorder),
-      ),
+      decoration: GlassSurface.panel(context),
       child: child,
     );
   }
@@ -1088,6 +1084,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     return context.l10n.get('tunStatusDisconnected');
   }
+
+  bool get _showConnectedStyle =>
+      _hasActiveConnection &&
+      !_expiredTunnel &&
+      !_systemDisconnecting &&
+      !_isSwitchingNode;
 
   Color _connectionStateColor() {
     final xc = context.xColors;
@@ -1261,7 +1263,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     final color = _connectionStateColor();
-    final isConnected = _hasActiveConnection && !_expiredTunnel;
+    final isConnected = _showConnectedStyle;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -1322,14 +1324,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Row(
                       children: [
                         ExcludeSemantics(
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: connectionColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
+                          child: _showConnectedStyle
+                              ? Icon(Icons.check_circle_outline_rounded,
+                                  size: 20, color: connectionColor)
+                              : Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: connectionColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
                         ),
                         const SizedBox(width: 8),
                         // Connecting/disconnecting is otherwise a silent
@@ -1817,6 +1822,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final xc = context.xColors;
     final canToggle = !_isSwitchingNode;
+    final actionForeground =
+        _showConnectedStyle ? xc.successForeground : xc.onInk;
     final showsStop = _requiresPacketTunnelStatus
         ? _packetTunnelStatus.isActive || _tunnelPending
         : _hasActiveConnection;
@@ -1900,18 +1907,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Positioned(
                 right: 20,
                 bottom: 20,
-                // The one ink block on this screen. Everything else on the home
-                // surface is a fill; this is the only element allowed to carry
-                // full contrast, because it is the primary action.
                 child: Semantics(
                   button: true,
                   enabled: canToggle,
                   child: FloatingActionButton.extended(
                     heroTag: 'home_connection_control',
-                    backgroundColor: _hasActiveConnection && !_expiredTunnel
-                        ? xc.success
-                        : xc.ink,
-                    foregroundColor: xc.onInk,
+                    backgroundColor:
+                        _showConnectedStyle ? xc.successMuted : xc.ink,
+                    foregroundColor: actionForeground,
                     onPressed: canToggle ? _toggleFromFloatingButton : null,
                     icon: !canToggle
                         ? SizedBox(
@@ -1919,7 +1922,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: xc.onInk,
+                              color: actionForeground,
                             ),
                           )
                         : Icon(

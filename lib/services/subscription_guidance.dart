@@ -18,7 +18,7 @@ class SubscriptionGuidance {
   /// must not render clickable external links that steer users to web
   /// subscription or checkout pages.
   static bool get allowsExternalPanelLink =>
-      !Platform.isIOS && !_appleIapEnabled;
+      !Platform.isIOS && !Platform.isAndroid && !_appleIapEnabled;
 
   static Future<bool> openPanel() async {
     if (!allowsExternalPanelLink) return false;

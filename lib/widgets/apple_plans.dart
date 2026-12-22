@@ -1,3 +1,4 @@
+import '../widgets/glass_surface.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
@@ -349,11 +350,7 @@ class _ApplePlansState extends State<ApplePlans> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: xc.cardBackground,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: xc.cardBorder),
-      ),
+      decoration: GlassSurface.panel(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

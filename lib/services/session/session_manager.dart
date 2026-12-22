@@ -218,6 +218,16 @@ class SessionManager {
     await prefs.setString(_prefsTokenKey, token);
   }
 
+  Future<LoginResult> completeMobileLogin(
+      Map<String, dynamic> data, String email) async {
+    if (_extractSessionToken(data) == null || _isMfaRequired(data)) {
+      return _loginFailure('connectorLoginSessionMissing');
+    }
+    await setBaseUrl(defaultWorkspaceEndpoint);
+    return _completeLogin(
+        payload: data, responseHeaders: const {}, fallbackUsername: email);
+  }
+
   Future<LoginResult> login({
     required String identifier,
     required String password,

@@ -1,3 +1,4 @@
+import 'widgets/glass_surface.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -589,53 +590,33 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   List<NavigationRailDestination> _buildDestinations(BuildContext context) {
     return [
+      for (final item in _buildMobileDestinations(context))
+        NavigationRailDestination(icon: item.icon, label: Text(item.label)),
       NavigationRailDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home),
-        label: Text(context.l10n.get('home')),
-      ),
+          icon: const Icon(Icons.help_outline),
+          label: Text(context.l10n.get('help'))),
       NavigationRailDestination(
-        icon: const Icon(Icons.extension_outlined),
-        selectedIcon: const Icon(Icons.extension),
-        label: Text(context.l10n.get('connectors')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings),
-        label: Text(context.l10n.get('settings')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.help_outline),
-        selectedIcon: const Icon(Icons.help),
-        label: Text(context.l10n.get('help')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.info_outline),
-        selectedIcon: const Icon(Icons.info),
-        label: Text(context.l10n.get('about')),
-      ),
+          icon: const Icon(Icons.info_outline),
+          label: Text(context.l10n.get('about'))),
     ];
   }
 
-  List<_NavigationDestination> _buildMobileDestinations(BuildContext context) {
-    return [
-      _NavigationDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home),
-        label: Text(context.l10n.get('home')),
-      ),
-      _NavigationDestination(
-        icon: const Icon(Icons.extension_outlined),
-        selectedIcon: const Icon(Icons.extension),
-        label: Text(context.l10n.get('connectors')),
-      ),
-      _NavigationDestination(
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings),
-        label: Text(context.l10n.get('settings')),
-      ),
-    ];
-  }
+  List<({String label, Widget icon})> _buildMobileDestinations(
+          BuildContext context) =>
+      [
+        (
+          label: context.l10n.get('home'),
+          icon: const Icon(Icons.home_outlined)
+        ),
+        (
+          label: context.l10n.get('connectors'),
+          icon: const Icon(Icons.extension_outlined)
+        ),
+        (
+          label: context.l10n.get('settings'),
+          icon: const Icon(Icons.settings_outlined)
+        ),
+      ];
 
   String _currentPageTitle(BuildContext context) {
     final labels = _isMobileLayout(context)
@@ -709,13 +690,16 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final isPhonePlatform = Platform.isIOS || Platform.isAndroid;
     final homePage = HomeScreen(
       onOpenConnectors: _openConnectorsTab,
-      onOpenImportConfig: _openImportConfigSheet,
+      onOpenImportConfig: isPhonePlatform ? null : _openImportConfigSheet,
       onOpenDiagnostics: _openDiagnosticsTab,
       onOpenHelp: _openHelpFromHome,
     );
-    final loginPage = LoginScreen(onGoHome: _openHomeTab);
+    final loginPage = LoginScreen(
+        onGoHome: _openHomeTab,
+        onImport: isPhonePlatform ? _openImportConfigSheet : null);
 
     final desktopPages = <Widget>[
       homePage,
@@ -729,123 +713,114 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isPhonePlatform = Platform.isIOS || Platform.isAndroid;
         final isMobile =
             isPhonePlatform && constraints.maxWidth < _mobileBreakpoint;
         final destinations = _buildDestinations(context);
 
-        return Scaffold(
+        final frame = Scaffold(
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: AppBreadcrumb(
-              items: _currentBreadcrumbItems(context),
-              compact: isMobile,
+            backgroundColor: Colors.transparent,
+            title: Row(
+              children: [
+                if (_currentIndex == 0) ...[
+                  Image.asset(
+                    'assets/logo.png',
+                    width: 32,
+                    height: 32,
+                    excludeFromSemantics: true,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: isMobile
+                      ? Text(
+                          _currentPageTitle(context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -.65),
+                        )
+                      : AppBreadcrumb(
+                          items: _currentBreadcrumbItems(context),
+                          compact: isMobile,
+                        ),
+                ),
+              ],
             ),
             actions: [
-              const QuotaNotificationButton(),
-              ValueListenableBuilder<Locale>(
-                valueListenable: GlobalState.locale,
-                builder: (context, locale, _) {
-                  final label = locale.languageCode == 'zh' ? '中' : 'EN';
-                  return Semantics(
-                    button: true,
-                    child: IconButton(
-                      tooltip: context.l10n.get('language'),
-                      icon: Text(
-                        label,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: context.xColors.mutedText,
-                            ),
+              GlassSurface(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const QuotaNotificationButton(),
+                ValueListenableBuilder<Locale>(
+                  valueListenable: GlobalState.locale,
+                  builder: (context, locale, _) {
+                    final label = locale.languageCode == 'zh' ? '中' : 'EN';
+                    return Semantics(
+                      button: true,
+                      child: IconButton(
+                        tooltip: context.l10n.get('language'),
+                        icon: Text(
+                          label,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: context.xColors.mutedText,
+                                  ),
+                        ),
+                        onPressed: _toggleLanguage,
                       ),
-                      onPressed: _toggleLanguage,
+                    );
+                  },
+                ),
+              ])),
+              if (!isPhonePlatform) ...[
+                const SizedBox(width: 8),
+                GlassSurface(
+                  child: PopupMenuButton<_AddNodeMenuAction>(
+                    tooltip: context.l10n.get('addConfig'),
+                    position: PopupMenuPosition.under,
+                    offset: const Offset(0, 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: PopupMenuButton<_AddNodeMenuAction>(
-                  tooltip: context.l10n.get('addConfig'),
-                  position: PopupMenuPosition.under,
-                  offset: const Offset(0, 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                  ),
-                  elevation: 8,
-                  color: Theme.of(context).colorScheme.surface,
-                  onSelected: _showAddNodeMenuAction,
-                  itemBuilder: (context) => [
-                    _buildAddNodeItem(
-                      context,
-                      action: _AddNodeMenuAction.manualInput,
-                      icon: Icons.edit,
-                      text: context.l10n.get('addNodeManualInput'),
-                    ),
-                    if (Platform.isAndroid || Platform.isIOS)
+                    elevation: 8,
+                    color: Theme.of(context).colorScheme.surface,
+                    onSelected: _showAddNodeMenuAction,
+                    itemBuilder: (context) => [
                       _buildAddNodeItem(
                         context,
-                        action: _AddNodeMenuAction.scanQr,
-                        icon: Icons.qr_code_scanner,
-                        text: context.l10n.get('addNodeScanQr'),
+                        action: _AddNodeMenuAction.manualInput,
+                        icon: Icons.edit,
+                        text: context.l10n.get('addNodeManualInput'),
                       ),
-                    _buildAddNodeItem(
-                      context,
-                      action: _AddNodeMenuAction.readClipboard,
-                      icon: Icons.content_paste,
-                      text: context.l10n.get('addNodeReadClipboard'),
-                    ),
-                  ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.xColors.cardBackground,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: context.xColors.cardBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.dns_rounded,
-                          color: context.xColors.mutedText,
-                          size: 16,
-                        ),
-                      ],
-                    ),
+                      _buildAddNodeItem(
+                        context,
+                        action: _AddNodeMenuAction.readClipboard,
+                        icon: Icons.content_paste,
+                        text: context.l10n.get('addNodeReadClipboard'),
+                      ),
+                    ],
+                    child: const SizedBox(
+                        width: 46,
+                        height: 46,
+                        child: Icon(Icons.add_rounded, size: 26)),
                   ),
                 ),
-              ),
+              ],
               const SizedBox(width: 16),
             ],
           ),
           bottomNavigationBar: isMobile
-              ? NavigationBar(
-                  selectedIndex: _clampIndex(
-                    isMobile,
-                    mobilePages,
-                    desktopPages,
-                  ),
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  onDestinationSelected: (index) =>
-                      setState(() => _currentIndex = index),
-                  destinations: _buildMobileDestinations(context).map((d) {
-                    return NavigationDestination(
-                      icon: d.icon,
-                      selectedIcon: d.selectedIcon,
-                      label: (d.label as Text).data ?? '',
-                    );
-                  }).toList(),
-                )
+              ? GlassDock(
+                  index: _clampIndex(isMobile, mobilePages, desktopPages),
+                  onSelect: (i) => setState(() => _currentIndex = i),
+                  items: _buildMobileDestinations(context))
               : null,
           body: Column(
             children: [
@@ -858,18 +833,23 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
                       )
                     : Row(
                         children: [
-                          NavigationRail(
-                            selectedIndex: _clampIndex(
-                              isMobile,
-                              mobilePages,
-                              desktopPages,
-                            ),
-                            onDestinationSelected: (index) =>
-                                setState(() => _currentIndex = index),
-                            labelType: NavigationRailLabelType.all,
-                            destinations: destinations,
-                          ),
-                          const VerticalDivider(width: 1),
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 4, 16),
+                              child: GlassSurface(
+                                  corner: 28,
+                                  child: NavigationRail(
+                                    backgroundColor: Colors.transparent,
+                                    scrollable: true,
+                                    selectedIndex: _clampIndex(
+                                      isMobile,
+                                      mobilePages,
+                                      desktopPages,
+                                    ),
+                                    onDestinationSelected: (index) =>
+                                        setState(() => _currentIndex = index),
+                                    labelType: NavigationRailLabelType.all,
+                                    destinations: destinations,
+                                  ))),
                           Expanded(
                             child: IndexedStack(
                               index: _clampIndex(
@@ -886,6 +866,28 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             ],
           ),
         );
+
+        final cs = Theme.of(context).colorScheme;
+        return DecoratedBox(
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                  cs.surface,
+                  Color.alphaBlend(
+                      cs.primary.withValues(alpha: .04), cs.surface),
+                  cs.surface,
+                  Color.alphaBlend(
+                      cs.primary.withValues(alpha: .085), cs.surface)
+                ],
+                    stops: const [
+                  0,
+                  .36,
+                  .69,
+                  1
+                ])),
+            child: frame);
       },
     );
   }
@@ -903,18 +905,6 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
     }
     return _currentIndex;
   }
-}
-
-class _NavigationDestination {
-  final Widget icon;
-  final Widget selectedIcon;
-  final Widget label;
-
-  _NavigationDestination({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-  });
 }
 
 enum _AddNodeMenuAction { manualInput, scanQr, readClipboard }
