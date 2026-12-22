@@ -2,6 +2,7 @@
 
 ## 1.2.1+33
 
+- Share navigation icons and glass surfaces across desktop and mobile. Keep a scrollable, labeled rail for wide layouts.
 - Replace the mobile bottom bar with a floating three-tab glass dock and make self-hosted import the primary setup action.
 - Keep Home available offline and without an account. Open self-hosted import directly from mobile sign-in.
 - Add native Sign in with Apple on iOS, email enrollment and verified account handling for StoreKit.

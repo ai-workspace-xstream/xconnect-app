@@ -14,7 +14,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       int selected = 0;
       await tester.pumpWidget(MaterialApp(
-          theme: dark ? AppTheme.darkTheme : AppTheme.mobileLight,
+          theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
           home: MediaQuery(
               data: const MediaQueryData(
                   padding: EdgeInsets.only(bottom: 34), highContrast: false),

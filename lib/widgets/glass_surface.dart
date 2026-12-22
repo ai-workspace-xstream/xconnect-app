@@ -5,7 +5,9 @@ import '../utils/app_theme.dart';
 /// Blur only the small floating controls. Content panels share the edge
 /// treatment without a backdrop pass for every scrolling row.
 class GlassSurface extends StatelessWidget {
-  const GlassSurface({super.key, required this.child});
+  const GlassSurface(
+      {super.key, required this.child, this.corner = AppRadius.pill});
+  final double corner;
   final Widget child;
 
   static BoxDecoration panel(BuildContext context,
@@ -53,8 +55,8 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final decoration = panel(context, radius: AppRadius.pill, floating: true);
-    final radius = BorderRadius.circular(AppRadius.pill);
+    final decoration = panel(context, radius: corner, floating: true);
+    final radius = BorderRadius.circular(corner);
     return DecoratedBox(
         decoration: BoxDecoration(
             borderRadius: radius, boxShadow: decoration.boxShadow),

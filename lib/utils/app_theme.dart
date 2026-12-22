@@ -813,12 +813,6 @@ class AppTheme {
   // ── LIGHT THEME ───────────────────────────────────────────────
   static final ThemeData lightTheme = _build(
     brightness: Brightness.light,
-    cs: _lightColorScheme,
-    xc: XConnectColors.light,
-  );
-
-  static final ThemeData mobileLight = _build(
-    brightness: Brightness.light,
     cs: _lightColorScheme.copyWith(
         primary: const Color(0xFF4454D6),
         secondary: const Color(0xFF495AE0),

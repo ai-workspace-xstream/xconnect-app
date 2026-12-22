@@ -119,9 +119,7 @@ class MyApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           title: 'XConnect',
-          theme: Platform.isIOS || Platform.isAndroid
-              ? AppTheme.mobileLight
-              : AppTheme.lightTheme,
+          theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           home: const MainPage(),
         );
@@ -592,53 +590,33 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
 
   List<NavigationRailDestination> _buildDestinations(BuildContext context) {
     return [
+      for (final item in _buildMobileDestinations(context))
+        NavigationRailDestination(icon: item.icon, label: Text(item.label)),
       NavigationRailDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home),
-        label: Text(context.l10n.get('home')),
-      ),
+          icon: const Icon(Icons.help_outline),
+          label: Text(context.l10n.get('help'))),
       NavigationRailDestination(
-        icon: const Icon(Icons.extension_outlined),
-        selectedIcon: const Icon(Icons.extension),
-        label: Text(context.l10n.get('connectors')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings),
-        label: Text(context.l10n.get('settings')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.help_outline),
-        selectedIcon: const Icon(Icons.help),
-        label: Text(context.l10n.get('help')),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.info_outline),
-        selectedIcon: const Icon(Icons.info),
-        label: Text(context.l10n.get('about')),
-      ),
+          icon: const Icon(Icons.info_outline),
+          label: Text(context.l10n.get('about'))),
     ];
   }
 
-  List<_NavigationDestination> _buildMobileDestinations(BuildContext context) {
-    return [
-      _NavigationDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: const Icon(Icons.home),
-        label: Text(context.l10n.get('home')),
-      ),
-      _NavigationDestination(
-        icon: const Icon(Icons.extension_outlined),
-        selectedIcon: const Icon(Icons.extension),
-        label: Text(context.l10n.get('connectors')),
-      ),
-      _NavigationDestination(
-        icon: const Icon(Icons.settings_outlined),
-        selectedIcon: const Icon(Icons.settings),
-        label: Text(context.l10n.get('settings')),
-      ),
-    ];
-  }
+  List<({String label, Widget icon})> _buildMobileDestinations(
+          BuildContext context) =>
+      [
+        (
+          label: context.l10n.get('home'),
+          icon: const Icon(Icons.home_outlined)
+        ),
+        (
+          label: context.l10n.get('connectors'),
+          icon: const Icon(Icons.extension_outlined)
+        ),
+        (
+          label: context.l10n.get('settings'),
+          icon: const Icon(Icons.settings_outlined)
+        ),
+      ];
 
   String _currentPageTitle(BuildContext context) {
     final labels = _isMobileLayout(context)
@@ -743,9 +721,9 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         final destinations = _buildDestinations(context);
 
         final frame = Scaffold(
-          backgroundColor: isMobile ? Colors.transparent : null,
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            backgroundColor: isMobile ? Colors.transparent : null,
+            backgroundColor: Colors.transparent,
             title: isMobile
                 ? Text(_currentPageTitle(context),
                     maxLines: 1,
@@ -830,12 +808,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
               ? GlassDock(
                   index: _clampIndex(isMobile, mobilePages, desktopPages),
                   onSelect: (i) => setState(() => _currentIndex = i),
-                  items: _buildMobileDestinations(context)
-                      .map((item) => (
-                            label: (item.label as Text).data ?? '',
-                            icon: item.icon
-                          ))
-                      .toList())
+                  items: _buildMobileDestinations(context))
               : null,
           body: Column(
             children: [
@@ -848,18 +821,23 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
                       )
                     : Row(
                         children: [
-                          NavigationRail(
-                            selectedIndex: _clampIndex(
-                              isMobile,
-                              mobilePages,
-                              desktopPages,
-                            ),
-                            onDestinationSelected: (index) =>
-                                setState(() => _currentIndex = index),
-                            labelType: NavigationRailLabelType.all,
-                            destinations: destinations,
-                          ),
-                          const VerticalDivider(width: 1),
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 4, 16),
+                              child: GlassSurface(
+                                  corner: 28,
+                                  child: NavigationRail(
+                                    backgroundColor: Colors.transparent,
+                                    scrollable: true,
+                                    selectedIndex: _clampIndex(
+                                      isMobile,
+                                      mobilePages,
+                                      desktopPages,
+                                    ),
+                                    onDestinationSelected: (index) =>
+                                        setState(() => _currentIndex = index),
+                                    labelType: NavigationRailLabelType.all,
+                                    destinations: destinations,
+                                  ))),
                           Expanded(
                             child: IndexedStack(
                               index: _clampIndex(
@@ -876,7 +854,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             ],
           ),
         );
-        if (!isMobile) return frame;
+
         final cs = Theme.of(context).colorScheme;
         return DecoratedBox(
             decoration: BoxDecoration(
@@ -915,18 +893,6 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
     }
     return _currentIndex;
   }
-}
-
-class _NavigationDestination {
-  final Widget icon;
-  final Widget selectedIcon;
-  final Widget label;
-
-  _NavigationDestination({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-  });
 }
 
 enum _AddNodeMenuAction { manualInput, scanQr, readClipboard }
