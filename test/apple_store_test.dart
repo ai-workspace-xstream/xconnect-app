@@ -58,6 +58,7 @@ void main() {
       events.add(call.method);
       if (call.method == 'finish') return finished;
       if (call.method == 'manageSubscriptions') return true;
+      if (call.method == 'storefront') return 'USA';
       expect(call.arguments['token'], token);
       if (call.method == 'purchase') expect(call.arguments['ids'], [id]);
       return reply;
@@ -121,6 +122,24 @@ void main() {
     final args = await store.catalog();
     reply = 'accountMismatch';
     expect(await store.transact('restore', args), 'appleAccountMismatch');
+    expect(events, isNot(contains('finish')));
+  });
+  test('storefront detection identifies mainland China and passes Global',
+      () async {
+    expect(AppleStore.isMainlandChinaStorefront('CHN'), isTrue);
+    expect(AppleStore.isMainlandChinaStorefront('chn'), isTrue);
+    expect(AppleStore.isMainlandChinaStorefront('CN'), isTrue);
+    expect(AppleStore.isMainlandChinaStorefront('USA'), isFalse);
+    expect(AppleStore.isMainlandChinaStorefront(''), isFalse);
+    expect(AppleStore.isMainlandChinaStorefront(null), isFalse);
+    expect(await AppleStore.currentStorefront(), 'USA');
+  });
+  test('native chinaStorefront returns appleChinaStorefront without finish',
+      () async {
+    final args = await store.catalog();
+    reply = 'chinaStorefront';
+    expect(
+        await store.transact('purchase', args, id: id), 'appleChinaStorefront');
     expect(events, isNot(contains('finish')));
   });
   test('manageSubscriptions invokes native StoreKit sheet', () async {

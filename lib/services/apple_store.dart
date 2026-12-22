@@ -19,6 +19,7 @@ class AppleStore {
     'authUnverified',
     'appleReadOnly',
     'appleAccountMismatch',
+    'appleChinaStorefront',
   };
   static const plans = {
     'plus.svc.xconnect.plusgo.monthly': 'PLUS',
@@ -30,6 +31,23 @@ class AppleStore {
 
   static Future<bool> manageSubscriptions() async {
     return await channel.invokeMethod<bool>('manageSubscriptions') == true;
+  }
+
+  static Future<String?> currentStorefront() async {
+    try {
+      final raw = await channel.invokeMethod<String>('storefront');
+      final trimmed = raw?.trim().toUpperCase() ?? '';
+      return trimmed.isEmpty ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  static bool isMainlandChinaStorefront(String? countryCode) {
+    final normalized = countryCode?.trim().toUpperCase() ?? '';
+    return normalized == 'CHN' || normalized == 'CN';
   }
 
   Future<http.Response> _send(String action, [String? signed]) async {
@@ -103,6 +121,7 @@ class AppleStore {
     if (result == 'pending') return 'applePending';
     if (result == 'cancelled') return 'appleCancelled';
     if (result == 'accountMismatch') return 'appleAccountMismatch';
+    if (result == 'chinaStorefront') return 'appleChinaStorefront';
     if ((result as List).isEmpty) return 'appleEmpty';
     var failed = false;
     for (final row in result) {

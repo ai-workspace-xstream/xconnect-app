@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../services/session/mobile_oauth.dart';
 import '../services/session/session_manager.dart';
+import '../utils/global_config.dart';
 import '../utils/native_bridge.dart';
 
 class MobileLogin extends StatefulWidget {
@@ -26,7 +27,10 @@ class _MobileLoginState extends State<MobileLogin> {
   final client = http.Client();
   final code = TextEditingController();
   MobileOAuth? enrollment;
-  bool busy = false, more = false, sent = false, appleSwitchSuggested = false;
+  bool busy = false,
+      _advancedExpanded = false,
+      sent = false,
+      appleSwitchSuggested = false;
   String? error;
   @override
   void dispose() {
@@ -151,7 +155,7 @@ class _MobileLoginState extends State<MobileLogin> {
     final isIOS = theme.platform == TargetPlatform.iOS;
     final surface =
         theme.brightness == Brightness.light ? Colors.white : cs.surface;
-    final isPrimary = !more && pending == null;
+    final isPrimary = pending == null;
 
     Widget pill(String key, VoidCallback action,
         {Widget? icon, bool alignStart = false}) {
@@ -245,7 +249,6 @@ class _MobileLoginState extends State<MobileLogin> {
                               onPressed: busy
                                   ? null
                                   : () => setState(() {
-                                        more = false;
                                         enrollment = null;
                                         code.clear();
                                         sent = false;
@@ -257,9 +260,7 @@ class _MobileLoginState extends State<MobileLogin> {
                           ),
                           Expanded(
                             child: Text(
-                              pending != null
-                                  ? t('authVerify')
-                                  : t('authSignIn'),
+                              t('authVerify'),
                               textAlign: TextAlign.center,
                               style: theme.textTheme.headlineSmall?.copyWith(
                                   fontSize: 24, fontWeight: FontWeight.w600),
@@ -303,26 +304,102 @@ class _MobileLoginState extends State<MobileLogin> {
                       TextButton(
                           onPressed: busy ? null : () => run(send),
                           child: Text(t(sent ? 'authResend' : 'authSend'))),
-                    ] else if (more) ...[
-                      providerButton('google', alignStart: true),
-                      const SizedBox(height: 12),
-                      providerButton('github', alignStart: true),
-                      const SizedBox(height: 12),
-                      pill('authApple', () => run(() => browser('apple')),
-                          icon: const Icon(Icons.apple, size: 22),
-                          alignStart: true),
-                      const SizedBox(height: 12),
+                    ] else ...[
                       pill('authEmail', widget.onEmail,
                           icon: const Icon(Icons.mail_outline, size: 20),
                           alignStart: true),
-                    ] else ...[
-                      if (isIOS) ...[
-                        pill('authApple', () => run(apple),
-                            icon: const Icon(Icons.apple, size: 22)),
-                      ] else
-                        providerButton('google'),
                       const SizedBox(height: 12),
-                      pill('authMore', () => setState(() => more = true)),
+                      pill('authWeb', widget.onRegister,
+                          icon: const Icon(Icons.person_add_alt_1_outlined,
+                              size: 20),
+                          alignStart: true),
+                      if (widget.onImport != null) ...[
+                        const SizedBox(height: 12),
+                        pill('authGuest', widget.onImport!,
+                            icon: const Icon(Icons.add_link_rounded, size: 20),
+                            alignStart: true),
+                      ],
+                      ValueListenableBuilder<bool>(
+                        valueListenable: GlobalState.experimentalOAuthEnabled,
+                        builder: (context, experimentalOAuth, _) {
+                          if (!experimentalOAuth) {
+                            return const SizedBox.shrink();
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 12),
+                              Center(
+                                child: Semantics(
+                                  button: true,
+                                  expanded: _advancedExpanded,
+                                  label: t('authAdvancedOptions'),
+                                  child: TextButton.icon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => setState(() =>
+                                            _advancedExpanded =
+                                                !_advancedExpanded),
+                                    iconAlignment: IconAlignment.end,
+                                    icon: Icon(
+                                      _advancedExpanded
+                                          ? Icons.expand_less
+                                          : Icons.expand_more,
+                                      size: 18,
+                                    ),
+                                    label: Text(t('authAdvancedOptions')),
+                                  ),
+                                ),
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeInOut,
+                                alignment: Alignment.topCenter,
+                                child: _advancedExpanded
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            providerButton('google',
+                                                alignStart: true),
+                                            const SizedBox(height: 12),
+                                            providerButton('github',
+                                                alignStart: true),
+                                            const SizedBox(height: 12),
+                                            pill(
+                                              'authApple',
+                                              () => run(isIOS
+                                                  ? apple
+                                                  : () => browser('apple')),
+                                              icon: const Icon(Icons.apple,
+                                                  size: 22),
+                                              alignStart: true,
+                                            ),
+                                            if (isIOS &&
+                                                appleSwitchSuggested) ...[
+                                              const SizedBox(height: 12),
+                                              pill(
+                                                'authAppleSwitch',
+                                                () =>
+                                                    run(() => browser('apple')),
+                                                icon: const Icon(
+                                                    Icons
+                                                        .switch_account_outlined,
+                                                    size: 20),
+                                                alignStart: true,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      )
+                                    : const SizedBox(width: double.infinity),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ],
                     if (busy)
                       const Padding(
@@ -340,46 +417,8 @@ class _MobileLoginState extends State<MobileLogin> {
                               style: TextStyle(color: cs.error)),
                         ),
                       ),
-                    if (!more &&
-                        isIOS &&
-                        pending == null &&
-                        appleSwitchSuggested) ...[
-                      const SizedBox(height: 12),
-                      pill('authAppleSwitch', () => run(() => browser('apple')),
-                          icon: const Icon(Icons.switch_account_outlined,
-                              size: 20)),
-                    ],
                     if (pending == null) ...[
                       const SizedBox(height: 18),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextButton.icon(
-                            onPressed: busy ? null : widget.onRegister,
-                            style: TextButton.styleFrom(
-                              foregroundColor: cs.primary,
-                              minimumSize: const Size.fromHeight(44),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                            ),
-                            iconAlignment: IconAlignment.end,
-                            icon: const Icon(Icons.open_in_new, size: 15),
-                            label: Text(t('authWeb')),
-                          ),
-                          TextButton.icon(
-                            onPressed: busy ? null : widget.onImport,
-                            style: TextButton.styleFrom(
-                              foregroundColor: cs.primary,
-                              minimumSize: const Size.fromHeight(44),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                            ),
-                            icon: const Icon(Icons.add_link_rounded, size: 17),
-                            label: Text(t('authGuest')),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 300),

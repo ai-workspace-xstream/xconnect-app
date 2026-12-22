@@ -11,9 +11,13 @@ class AppLocalizations {
       'authAppleSwitch': 'Sign in with Apple (Global)',
       'authAppleNativeFailed':
           'This device’s Apple Account could not sign in. Tap below to sign in with Apple (Global).',
-      'authEmail': 'Email or username',
-      'authWeb': 'Register by email',
-      'authGuest': 'Import configuration',
+      'authEmail': 'Sign in with Email',
+      'authWeb': 'Sign up with Email',
+      'authGuest': 'Import self-hosted config',
+      'authAdvancedOptions': 'Advanced options',
+      'experimentalOAuthTitle': 'Third-party sign-in',
+      'experimentalOAuthToggleHint':
+          'Show Google, GitHub, and Apple (Global) sign-in under Advanced options on the Connector sign-in page.',
       'authVerify': 'Verify your email',
       'authSend': 'Send code',
       'authResend': 'Resend code',
@@ -47,6 +51,9 @@ class AppLocalizations {
           'Session expired. Sign in again to load or link Apple subscriptions.',
       'appleAccountMismatch':
           'This Apple subscription is linked to another XConnect account. Switch to the original account before restoring.',
+      'appleChinaStorefront':
+          'Your device’s App Store is signed in with a mainland China Apple Account. Please switch to a Global (non-mainland China) Apple Account in Settings → Apple Account → Media & Purchases, then tap "Check again" to continue subscribing.',
+      'appleRecheckStorefront': 'Check Apple Storefront again',
       'appleReadOnly':
           'This demo account cannot purchase or link subscriptions.',
       'appleAutoRenewNotice':
@@ -764,9 +771,13 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'authApple': '使用 Apple 登录（国际版）',
       'authAppleSwitch': '使用 Apple 登录（国际版）',
       'authAppleNativeFailed': '当前本机 Apple 账户无法完成登录，请点击下方使用 Apple 登录（国际版）。',
-      'authEmail': '邮箱或用户名登录',
-      'authWeb': '用邮箱注册',
+      'authEmail': '使用邮箱登录',
+      'authWeb': '使用邮箱注册',
       'authGuest': '导入自建配置',
+      'authAdvancedOptions': '高级选项',
+      'experimentalOAuthTitle': '第三方账号登录',
+      'experimentalOAuthToggleHint':
+          '在连接器登录页的“高级选项”中开启 Google、GitHub 与 Apple（国际版）登录。',
       'authVerify': '验证邮箱',
       'authSend': '发送验证码',
       'authResend': '重新发送',
@@ -795,6 +806,9 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'appleRecommended': '推荐',
       'appleSessionExpired': '账号会话已失效，请重新登录后查看或绑定 Apple 订阅。',
       'appleAccountMismatch': '此 Apple 订阅已绑定到其他 XConnect 账号，请切换到原账号后再点“恢复购买”。',
+      'appleChinaStorefront':
+          '检测到当前 App Store 为中国大陆地区 Apple 账户。请先在系统「设置 → Apple 账户 → 媒体与购买项目」中切换为国际版（非中国大陆）Apple 账户，再点击下方“重新检测”继续完成订阅。',
+      'appleRecheckStorefront': '重新检测 Apple 账户地区',
       'appleReadOnly': '当前演示账号为只读账号，无法购买或绑定订阅。',
       'appleAutoRenewNotice':
           '按月自动续费，确认购买后将从您的 Apple 账户扣费。除非在当前周期结束前至少 24 小时关闭自动续费，否则订阅将自动续订。可随时在“管理订阅”或设备 Apple 账户设置中管理或取消。自建连接始终免费。',

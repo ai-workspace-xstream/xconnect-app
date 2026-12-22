@@ -7,6 +7,7 @@ class ExperimentalFeatures {
   static const _privacyCheckKey = 'experimental.privacyCheckEnabled';
   static const _repairToolsKey = 'experimental.repairToolsEnabled';
   static const _usageSummaryKey = 'experimental.usageSummaryEnabled';
+  static const _thirdPartySignInKey = 'experimental.thirdPartySignInEnabled';
   static bool _listenersBound = false;
 
   static Future<void> init() async {
@@ -26,6 +27,8 @@ class ExperimentalFeatures {
         prefs.getBool(_repairToolsKey) ?? false;
     GlobalState.usageSummaryEnabled.value =
         prefs.getBool(_usageSummaryKey) ?? false;
+    GlobalState.experimentalOAuthEnabled.value =
+        prefs.getBool(_thirdPartySignInKey) ?? false;
 
     if (_listenersBound) return;
     _listenersBound = true;
@@ -63,6 +66,13 @@ class ExperimentalFeatures {
       await currentPrefs.setBool(
         _usageSummaryKey,
         GlobalState.usageSummaryEnabled.value,
+      );
+    });
+    GlobalState.experimentalOAuthEnabled.addListener(() async {
+      final currentPrefs = await SharedPreferences.getInstance();
+      await currentPrefs.setBool(
+        _thirdPartySignInKey,
+        GlobalState.experimentalOAuthEnabled.value,
       );
     });
   }

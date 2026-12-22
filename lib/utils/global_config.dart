@@ -73,6 +73,10 @@ class GlobalState {
     false,
   );
 
+  /// 第三方账号登录开关（Google / GitHub / Apple，默认关闭，在设置中心实验特性按需开启）
+  static final ValueNotifier<bool> experimentalOAuthEnabled =
+      ValueNotifier<bool>(false);
+
   /// 全局代理开关
   static final ValueNotifier<bool> globalProxy = ValueNotifier<bool>(false);
 

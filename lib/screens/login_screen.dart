@@ -64,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
   MobileOAuth? _desktopPendingOAuth;
   bool _desktopOtpSent = false;
   bool _desktopOAuthBusy = false;
+  bool _desktopAdvancedOAuthExpanded = false;
 
   String _initialBaseUrl() {
     final saved = _sessionManager.baseUrl.value.trim();
@@ -1385,22 +1386,79 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
 
                         if (!_mobile && !isMfaRequired && !isRegistration)
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _baseUrlController,
-                            builder: (context, endpoint, _) {
-                              if (SessionManager.normalizeWorkspaceEndpoint(
-                                    endpoint.text,
-                                  ) !=
-                                  SessionManager.defaultWorkspaceEndpoint) {
+                          ValueListenableBuilder<bool>(
+                            valueListenable:
+                                GlobalState.experimentalOAuthEnabled,
+                            builder: (context, experimentalOAuth, _) {
+                              if (!experimentalOAuth) {
                                 return const SizedBox.shrink();
                               }
-                              return ValueListenableBuilder<bool>(
-                                valueListenable: _sessionManager.loading,
-                                builder: (context, loading, _) =>
-                                    _buildDesktopOAuthButtons(
-                                  context,
-                                  loading || _submitting || _desktopOAuthBusy,
-                                ),
+                              return ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: _baseUrlController,
+                                builder: (context, endpoint, _) {
+                                  if (SessionManager.normalizeWorkspaceEndpoint(
+                                        endpoint.text,
+                                      ) !=
+                                      SessionManager.defaultWorkspaceEndpoint) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return ValueListenableBuilder<bool>(
+                                    valueListenable: _sessionManager.loading,
+                                    builder: (context, loading, _) {
+                                      final busy = loading ||
+                                          _submitting ||
+                                          _desktopOAuthBusy;
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const SizedBox(height: 12),
+                                          Center(
+                                            child: Semantics(
+                                              button: true,
+                                              expanded:
+                                                  _desktopAdvancedOAuthExpanded,
+                                              label: context.l10n
+                                                  .get('authAdvancedOptions'),
+                                              child: TextButton.icon(
+                                                onPressed: busy
+                                                    ? null
+                                                    : () => setState(() =>
+                                                        _desktopAdvancedOAuthExpanded =
+                                                            !_desktopAdvancedOAuthExpanded),
+                                                iconAlignment:
+                                                    IconAlignment.end,
+                                                icon: Icon(
+                                                  _desktopAdvancedOAuthExpanded
+                                                      ? Icons.expand_less
+                                                      : Icons.expand_more,
+                                                  size: 18,
+                                                ),
+                                                label: Text(
+                                                  context.l10n.get(
+                                                      'authAdvancedOptions'),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          AnimatedSize(
+                                            duration: const Duration(
+                                                milliseconds: 200),
+                                            curve: Curves.easeInOut,
+                                            alignment: Alignment.topCenter,
+                                            child: _desktopAdvancedOAuthExpanded
+                                                ? _buildDesktopOAuthButtons(
+                                                    context,
+                                                    busy,
+                                                  )
+                                                : const SizedBox(
+                                                    width: double.infinity),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  );
+                                },
                               );
                             },
                           ),

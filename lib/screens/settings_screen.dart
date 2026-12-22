@@ -1484,6 +1484,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           titleKey: 'usageSummaryTitle',
           hintKey: 'usageSummaryToggleHint',
         ),
+        toolToggle(
+          notifier: GlobalState.experimentalOAuthEnabled,
+          icon: Icons.login_outlined,
+          titleKey: 'experimentalOAuthTitle',
+          hintKey: 'experimentalOAuthToggleHint',
+        ),
       ],
     );
   }

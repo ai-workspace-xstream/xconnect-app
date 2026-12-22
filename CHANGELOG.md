@@ -1,5 +1,11 @@
 # Unreleased
 
+## 1.2.1+41
+
+- Default the Connector sign-in page to Email sign-in, Email registration, and self-hosted config import, moving Google, GitHub, and Apple (Global) into a collapsible Advanced options section gated by a new Experimental Features toggle (default off) in Settings.
+
+- Detect mainland China App Store storefronts in StoreKit 2 (`Storefront.current` / `Storefront.updates`) to block new purchases and guide users to switch to a Global Apple Account, while keeping pending unfinished-transaction sync and manual Restore purchases working for existing entitlements.
+
 ## 1.2.1+40
 
 - Fix iOS Apple Global web sign-in 2FA verification code input freeze by using standard non-ephemeral `ASWebAuthenticationSession` and preferring the foreground-active window scene anchor.
