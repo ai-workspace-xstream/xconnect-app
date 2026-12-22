@@ -23,6 +23,38 @@ class MobileOAuth {
     return _accept(data);
   }
 
+  Future<String?> googleNativeClientId() async {
+    try {
+      final check = http.Request(
+          'GET',
+          Uri.https('accounts.svc.plus', '/api/auth/oauth/mobile/google',
+              {'availability': '1'}))
+        ..followRedirects = false;
+      final ready = await client
+          .send(check)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 10));
+      if (ready.statusCode != 200) return null;
+      final body = jsonDecode(utf8.decode(ready.bodyBytes));
+      if (body is! Map) return null;
+      final clientId = body['nativeClientId'];
+      if (clientId is String &&
+          clientId.isNotEmpty &&
+          clientId.endsWith('.apps.googleusercontent.com')) {
+        return clientId;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> googleNative(
+      Map<String, String> credentials) async {
+    final data = await _post('oauth/google/native', credentials);
+    return _accept(data);
+  }
+
   Future<Map<String, dynamic>?> browser(
       String provider, Future<String?> Function(Uri) open,
       {int? loopbackPort}) async {

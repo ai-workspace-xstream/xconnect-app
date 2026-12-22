@@ -268,4 +268,97 @@ void main() {
     expect(find.text('Sign in with Apple'), findsNothing);
     expect(find.text('Apple (Global, web only)'), findsNothing);
   });
+
+  test('googleNativeClientId validates availability response', () async {
+    const validId = '1234567890-abc.apps.googleusercontent.com';
+    final ok = MobileOAuth(MockClient((req) async {
+      expect(req.method, 'GET');
+      expect(req.url.host, 'accounts.svc.plus');
+      expect(req.url.path, '/api/auth/oauth/mobile/google');
+      expect(req.url.queryParameters['availability'], '1');
+      expect(req.followRedirects, isFalse);
+      return http.Response('{"nativeClientId":"$validId"}', 200);
+    }));
+    expect(await ok.googleNativeClientId(), validId);
+
+    final missing = MobileOAuth(MockClient((_) async {
+      return http.Response('{"mobileOAuth":"S256"}', 200);
+    }));
+    expect(await missing.googleNativeClientId(), isNull);
+
+    final invalidSuffix = MobileOAuth(MockClient((_) async {
+      return http.Response('{"nativeClientId":"not-a-google-id"}', 200);
+    }));
+    expect(await invalidSuffix.googleNativeClientId(), isNull);
+
+    final non200 = MobileOAuth(MockClient((_) async {
+      return http.Response('{"nativeClientId":"$validId"}', 503);
+    }));
+    expect(await non200.googleNativeClientId(), isNull);
+
+    final throwsErr = MobileOAuth(MockClient((_) async {
+      throw const SocketException('offline');
+    }));
+    expect(await throwsErr.googleNativeClientId(), isNull);
+  });
+
+  test('googleNative signs in returning user directly', () async {
+    final auth = MobileOAuth(MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.host, 'accounts.svc.plus');
+      expect(req.url.scheme, 'https');
+      expect(req.url.path, '/api/auth/oauth/google/native');
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(body['idToken'], 'google-id-token');
+      expect(body['nonce'], 'raw-nonce');
+      return http.Response('{"token":"google-session"}', 200);
+    }));
+    final data = await auth.googleNative({
+      'idToken': 'google-id-token',
+      'nonce': 'raw-nonce',
+    });
+    expect(data['token'], 'google-session');
+    expect(auth.email, isNull);
+  });
+
+  test(
+      'googleNative enrollment binds email, retries invalid OTP and consumes pending token',
+      () async {
+    final requests = <String>[];
+    final auth = MobileOAuth(MockClient((req) async {
+      expect(req.url.host, 'accounts.svc.plus');
+      expect(req.url.scheme, 'https');
+      final data = jsonDecode(req.body) as Map<String, dynamic>;
+      requests.add(req.url.path);
+      if (req.url.path == '/api/auth/oauth/google/native') {
+        expect(data['idToken'], 'google-id-token');
+        expect(data['nonce'], 'raw-nonce');
+        return http.Response(
+            '{"requiresEmailBinding":true,"enrollmentToken":"google-pending","email":"user@example.org"}',
+            200);
+      }
+      expect(req.url.path, '/api/auth/token/exchange');
+      expect(data['enrollment_token'], 'google-pending');
+      if (data['action'] == 'send_email') {
+        return http.Response('{"emailSent":true}', 200);
+      }
+      expect(data['action'], 'confirm_email');
+      if (data['code'] != '246810') {
+        return http.Response('{"error":"invalid_code"}', 400);
+      }
+      return http.Response('{"token":"google-bound-session"}', 200);
+    }));
+    final initial = await auth.googleNative({
+      'idToken': 'google-id-token',
+      'nonce': 'raw-nonce',
+    });
+    expect(initial['requiresEmailBinding'], isTrue);
+    expect(auth.email, 'user@example.org');
+    await auth.send();
+    await expectLater(auth.confirm('000000'),
+        throwsA(isA<AuthFailure>().having((e) => e.key, 'key', 'authBadCode')));
+    expect((await auth.confirm('246810'))['token'], 'google-bound-session');
+    await expectLater(() => auth.send(), throwsA(isA<AuthFailure>()));
+    expect(requests.length, 4);
+  });
 }
