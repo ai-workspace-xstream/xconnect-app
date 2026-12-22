@@ -27,6 +27,10 @@ class _TunnelEndpointPinningException implements Exception {
 }
 
 class NativeBridge {
+  static Future<String?> browserSignIn(Uri url) =>
+      _channel.invokeMethod<String>('browserSignIn', url.toString());
+  static Future<Map<String, String>?> appleSignIn() =>
+      _channel.invokeMapMethod<String, String>('appleSignIn');
   static const MethodChannel _channel =
       MethodChannel('plus.svc.xconnect/native');
   static const MethodChannel _loggerChannel = MethodChannel(

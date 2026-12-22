@@ -1,3 +1,4 @@
+import 'widgets/glass_surface.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -118,7 +119,9 @@ class MyApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           title: 'XConnect',
-          theme: AppTheme.lightTheme,
+          theme: Platform.isIOS || Platform.isAndroid
+              ? AppTheme.mobileLight
+              : AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
           home: const MainPage(),
         );
@@ -715,7 +718,12 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
       onOpenDiagnostics: _openDiagnosticsTab,
       onOpenHelp: _openHelpFromHome,
     );
-    final loginPage = LoginScreen(onGoHome: _openHomeTab);
+    final loginPage = LoginScreen(
+        onGoHome: _openHomeTab,
+        onImport: () {
+          _openHomeTab();
+          unawaited(_openImportConfigSheet());
+        });
 
     final desktopPages = <Widget>[
       homePage,
@@ -734,37 +742,50 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             isPhonePlatform && constraints.maxWidth < _mobileBreakpoint;
         final destinations = _buildDestinations(context);
 
-        return Scaffold(
+        final frame = Scaffold(
+          backgroundColor: isMobile ? Colors.transparent : null,
           appBar: AppBar(
-            title: AppBreadcrumb(
-              items: _currentBreadcrumbItems(context),
-              compact: isMobile,
-            ),
+            backgroundColor: isMobile ? Colors.transparent : null,
+            title: isMobile
+                ? Text(_currentPageTitle(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -.65))
+                : AppBreadcrumb(
+                    items: _currentBreadcrumbItems(context),
+                    compact: isMobile,
+                  ),
             actions: [
-              const QuotaNotificationButton(),
-              ValueListenableBuilder<Locale>(
-                valueListenable: GlobalState.locale,
-                builder: (context, locale, _) {
-                  final label = locale.languageCode == 'zh' ? '中' : 'EN';
-                  return Semantics(
-                    button: true,
-                    child: IconButton(
-                      tooltip: context.l10n.get('language'),
-                      icon: Text(
-                        label,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: context.xColors.mutedText,
-                            ),
+              GlassSurface(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const QuotaNotificationButton(),
+                ValueListenableBuilder<Locale>(
+                  valueListenable: GlobalState.locale,
+                  builder: (context, locale, _) {
+                    final label = locale.languageCode == 'zh' ? '中' : 'EN';
+                    return Semantics(
+                      button: true,
+                      child: IconButton(
+                        tooltip: context.l10n.get('language'),
+                        icon: Text(
+                          label,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: context.xColors.mutedText,
+                                  ),
+                        ),
+                        onPressed: _toggleLanguage,
                       ),
-                      onPressed: _toggleLanguage,
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+              ])),
               const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+              GlassSurface(
                 child: PopupMenuButton<_AddNodeMenuAction>(
                   tooltip: context.l10n.get('addConfig'),
                   position: PopupMenuPosition.under,
@@ -796,56 +817,25 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
                       text: context.l10n.get('addNodeReadClipboard'),
                     ),
                   ],
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.xColors.cardBackground,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(color: context.xColors.cardBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          color: Theme.of(context).colorScheme.primary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.dns_rounded,
-                          color: context.xColors.mutedText,
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: const SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(Icons.add_rounded, size: 26)),
                 ),
               ),
               const SizedBox(width: 16),
             ],
           ),
           bottomNavigationBar: isMobile
-              ? NavigationBar(
-                  selectedIndex: _clampIndex(
-                    isMobile,
-                    mobilePages,
-                    desktopPages,
-                  ),
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  onDestinationSelected: (index) =>
-                      setState(() => _currentIndex = index),
-                  destinations: _buildMobileDestinations(context).map((d) {
-                    return NavigationDestination(
-                      icon: d.icon,
-                      selectedIcon: d.selectedIcon,
-                      label: (d.label as Text).data ?? '',
-                    );
-                  }).toList(),
-                )
+              ? GlassDock(
+                  index: _clampIndex(isMobile, mobilePages, desktopPages),
+                  onSelect: (i) => setState(() => _currentIndex = i),
+                  items: _buildMobileDestinations(context)
+                      .map((item) => (
+                            label: (item.label as Text).data ?? '',
+                            icon: item.icon
+                          ))
+                      .toList())
               : null,
           body: Column(
             children: [
@@ -886,6 +876,28 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
             ],
           ),
         );
+        if (!isMobile) return frame;
+        final cs = Theme.of(context).colorScheme;
+        return DecoratedBox(
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                  cs.surface,
+                  Color.alphaBlend(
+                      cs.primary.withValues(alpha: .04), cs.surface),
+                  cs.surface,
+                  Color.alphaBlend(
+                      cs.primary.withValues(alpha: .085), cs.surface)
+                ],
+                    stops: const [
+                  0,
+                  .36,
+                  .69,
+                  1
+                ])),
+            child: frame);
       },
     );
   }

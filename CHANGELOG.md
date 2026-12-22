@@ -1,5 +1,12 @@
 # Unreleased
 
+## 1.2.1+33
+
+- Replace the mobile bottom bar with a floating three-tab glass dock and make self-hosted import the primary setup action.
+- Keep Home available offline and without an account. Open self-hosted import directly from mobile sign-in.
+- Add native Sign in with Apple on iOS, email enrollment and verified account handling for StoreKit.
+- Keep mobile subscription checkout links out of the web registration flow. iOS uses a system authentication session for Google and GitHub when Accounts advertises mobile handoff support.
+
 ## 1.2.0+30
 
 - Add account-bound iOS StoreKit 2 monthly subscriptions, Restore Purchases, and unfinished transaction recovery in Account. Self-hosted profiles remain free.

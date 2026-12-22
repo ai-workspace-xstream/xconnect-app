@@ -817,6 +817,27 @@ class AppTheme {
     xc: XConnectColors.light,
   );
 
+  static final ThemeData mobileLight = _build(
+    brightness: Brightness.light,
+    cs: _lightColorScheme.copyWith(
+        primary: const Color(0xFF4454D6),
+        secondary: const Color(0xFF495AE0),
+        primaryContainer: const Color(0xFFECEDFC),
+        onPrimaryContainer: const Color(0xFF3441A7),
+        surface: const Color(0xFFFCFCFE),
+        onSurface: const Color(0xFF252635),
+        onSurfaceVariant: const Color(0xFF535565),
+        outlineVariant: const Color(0xFFE3E4EB)),
+    xc: XConnectColors.light.copyWith(
+        brand: const Color(0xFF4454D6),
+        ink: const Color(0xFF4454D6),
+        brandMuted: const Color(0xFFECEDFC),
+        brandBorder: const Color(0xFFDADDF9),
+        mutedText: const Color(0xFF535565),
+        surfaceSunken: const Color(0xFFF2F3F7),
+        cardBorder: const Color(0xFFE6E7ED)),
+  );
+
   // ── DARK THEME ────────────────────────────────────────────────
   static final ThemeData darkTheme = _build(
     brightness: Brightness.dark,

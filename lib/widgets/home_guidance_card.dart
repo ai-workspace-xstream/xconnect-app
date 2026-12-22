@@ -1,3 +1,4 @@
+import '../widgets/glass_surface.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -52,11 +53,7 @@ class HomeEmptyOnboardingCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.standard),
         padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          color: xc.cardBackground,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: xc.cardBorder),
-        ),
+        decoration: GlassSurface.panel(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -136,6 +133,8 @@ class HomeEmptyOnboardingCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 18),
+            _buildStageActions(context),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -201,8 +200,6 @@ class HomeEmptyOnboardingCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-            _buildStageActions(context),
             if (onOpenHelp != null) ...[
               const SizedBox(height: 18),
               Divider(height: 1, thickness: 1, color: xc.cardBorder),
@@ -371,24 +368,21 @@ class HomeEmptyOnboardingCard extends StatelessWidget {
 
       default:
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (onOpenConnectors != null)
-              ElevatedButton.icon(
-                onPressed: onOpenConnectors,
-                icon: const Icon(Icons.login_rounded, size: 18),
-                label: Text(l10n.get('onboardingConnectAccount')),
-              ),
-            if (onOpenImportConfig != null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: onOpenImportConfig,
-                icon: const Icon(Icons.add_link_rounded, size: 18),
-                label: Text(l10n.get('onboardingImportConfig')),
-              ),
-            ],
-          ],
-        );
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (onOpenImportConfig != null)
+                FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size.fromHeight(50)),
+                    onPressed: onOpenImportConfig,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(l10n.get('onboardingImportConfig'))),
+              if (onOpenConnectors != null)
+                TextButton(
+                    onPressed: onOpenConnectors,
+                    child: Text(l10n.get('onboardingConnectAccount'))),
+            ]);
     }
   }
 }

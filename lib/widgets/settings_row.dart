@@ -1,3 +1,4 @@
+import '../widgets/glass_surface.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/app_theme.dart';
@@ -15,8 +16,6 @@ class SettingsGroup extends StatelessWidget {
 
   final String? title;
   final List<Widget> children;
-
-  static const double _radius = 12;
 
   /// Whether these children would render anything.
   ///
@@ -67,11 +66,7 @@ class SettingsGroup extends StatelessWidget {
         ],
         Container(
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: xc.cardBackground,
-            borderRadius: BorderRadius.circular(_radius),
-            border: Border.all(color: xc.cardBorder),
-          ),
+          decoration: GlassSurface.panel(context),
           child: Column(children: rows),
         ),
       ],

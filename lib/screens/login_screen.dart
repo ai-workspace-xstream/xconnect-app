@@ -1,6 +1,8 @@
+import '../widgets/glass_surface.dart';
 import 'dart:async';
 import 'dart:io';
 import '../widgets/apple_plans.dart';
+import '../widgets/mobile_login.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -20,9 +22,9 @@ import '../utils/app_theme.dart';
 import '../utils/global_config.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.onGoHome});
+  const LoginScreen({super.key, this.onGoHome, this.onImport});
 
-  final VoidCallback? onGoHome;
+  final VoidCallback? onGoHome, onImport;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -43,6 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Timer? _usageTimer;
   bool _reauthenticating = false;
   bool _submitting = false;
+  bool _emailMode = false;
+  bool _advanced = false;
+  bool get _mobile => Platform.isIOS || Platform.isAndroid;
   bool _registerMode = false;
   String? _submissionErrorKey;
 
@@ -354,6 +359,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _finishReauthentication(LoginResult result) {
     if (!result.success) return;
+    _emailMode = false;
     _passwordController.clear();
     _mfaCodeController.clear();
     if (_reauthenticating) setState(() => _reauthenticating = false);
@@ -408,6 +414,22 @@ class _LoginScreenState extends State<LoginScreen> {
         if (isLoggedIn && !_reauthenticating) {
           return _buildLoggedInView(context);
         }
+        if (_mobile && !_emailMode && !isMfaRequired) {
+          return MobileLogin(
+            onLogin: _finishReauthentication,
+            onEmail: () => setState(() {
+              _emailMode = true;
+              _registerMode = false;
+              _submissionErrorKey = null;
+            }),
+            onRegister: () => _openConnectorLink(_registration),
+            onImport: widget.onImport ?? widget.onGoHome,
+            onWeb: (provider) => _openConnectorLink(Uri.https(
+                'xconnect.svc.plus',
+                '/api/auth/token/exchange',
+                {'provider': provider, 'return_to': '/register/complete'})),
+          );
+        }
         return _buildLoginForm(context, isMfaRequired);
       },
     );
@@ -430,11 +452,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: xc.cardBackground,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(color: xc.cardBorder),
-                ),
+                decoration: GlassSurface.panel(context),
                 child: Row(
                   children: [
                     CircleAvatar(
@@ -729,80 +747,109 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.link_outlined, size: 64, color: xc.brand),
-                        const SizedBox(height: 16),
-                        Text(
-                          context.l10n.get('selfHostedConnector'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .displaySmall
-                              ?.copyWith(color: cs.onSurface),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          context.l10n.get('connectorIntro'),
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(color: xc.mutedText),
-                          textAlign: TextAlign.center,
-                        ),
-                        if (canSwitchMode) ...[
-                          const SizedBox(height: 20),
-                          _buildSelfHostingGuide(context),
+                        if (_mobile) ...[
+                          if (!isMfaRequired)
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton(
+                                    onPressed: _submitting
+                                        ? null
+                                        : () => setState(() {
+                                              _emailMode = false;
+                                              _passwordController.clear();
+                                            }),
+                                    icon: const Icon(Icons.arrow_back),
+                                    tooltip: context.l10n.get('authBack'))),
+                          Text(context.l10n.get('authSignIn'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineSmall),
+                        ] else ...[
+                          Icon(Icons.link_outlined, size: 64, color: xc.brand),
+                          const SizedBox(height: 16),
+                          Text(
+                            context.l10n.get('selfHostedConnector'),
+                            style: Theme.of(context)
+                                .textTheme
+                                .displaySmall
+                                ?.copyWith(color: cs.onSurface),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            context.l10n.get('connectorIntro'),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: xc.mutedText),
+                            textAlign: TextAlign.center,
+                          ),
+                          if (canSwitchMode) ...[
+                            const SizedBox(height: 20),
+                            _buildSelfHostingGuide(context),
+                          ],
                         ],
                         if (!isRegistration) ...[
                           const SizedBox(height: 24),
-                          TextFormField(
-                            controller: _baseUrlController,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            enabled: !isMfaRequired && !_submitting,
-                            keyboardType: TextInputType.url,
-                            textInputAction: TextInputAction.next,
-                            autocorrect: false,
-                            onChanged: _clearSubmissionError,
-                            validator: (value) {
-                              if (isMfaRequired) return null;
-                              final endpoint = value?.trim() ?? '';
-                              if (endpoint.isEmpty) {
-                                return context.l10n.get(
-                                  'workspaceEndpointRequired',
-                                );
-                              }
-                              if (SessionManager.normalizeWorkspaceEndpoint(
-                                    endpoint,
-                                  ) ==
-                                  null) {
-                                return context.l10n.get(
-                                  'workspaceEndpointInvalid',
-                                );
-                              }
-                              return null;
-                            },
-                            decoration: InputDecoration(
-                              labelText: context.l10n.get('serverAddress'),
-                              hintText: context.l10n.get('serverAddressHint'),
-                              prefixIcon: const Icon(Icons.dns_outlined),
-                              helperText: context.l10n.get(
-                                'workspaceEndpointHelp',
-                              ),
-                              helperMaxLines: 2,
-                              errorMaxLines: 2,
-                              suffixIcon: Tooltip(
-                                message: context.l10n.get(
-                                  'workspaceEndpointTooltip',
+                          if (_mobile && !isMfaRequired)
+                            TextButton(
+                                onPressed: () =>
+                                    setState(() => _advanced = !_advanced),
+                                child: Text(context.l10n.get('authAdvanced'))),
+                          if (!_mobile ||
+                              _advanced ||
+                              _baseUrlController.text !=
+                                  SessionManager.defaultWorkspaceEndpoint) ...[
+                            TextFormField(
+                              controller: _baseUrlController,
+                              autovalidateMode:
+                                  AutovalidateMode.onUserInteraction,
+                              enabled: !isMfaRequired && !_submitting,
+                              keyboardType: TextInputType.url,
+                              textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              onChanged: _clearSubmissionError,
+                              validator: (value) {
+                                if (isMfaRequired) return null;
+                                final endpoint = value?.trim() ?? '';
+                                if (endpoint.isEmpty) {
+                                  return context.l10n.get(
+                                    'workspaceEndpointRequired',
+                                  );
+                                }
+                                if (SessionManager.normalizeWorkspaceEndpoint(
+                                      endpoint,
+                                    ) ==
+                                    null) {
+                                  return context.l10n.get(
+                                    'workspaceEndpointInvalid',
+                                  );
+                                }
+                                return null;
+                              },
+                              decoration: InputDecoration(
+                                labelText: context.l10n.get('serverAddress'),
+                                hintText: context.l10n.get('serverAddressHint'),
+                                prefixIcon: const Icon(Icons.dns_outlined),
+                                helperText: context.l10n.get(
+                                  'workspaceEndpointHelp',
                                 ),
-                                child: const Icon(Icons.info_outline, size: 19),
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.card,
+                                helperMaxLines: 2,
+                                errorMaxLines: 2,
+                                suffixIcon: Tooltip(
+                                  message: context.l10n.get(
+                                    'workspaceEndpointTooltip',
+                                  ),
+                                  child:
+                                      const Icon(Icons.info_outline, size: 19),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.card,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 16),
                           TextFormField(
                             controller: _usernameController,
@@ -954,6 +1001,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onPressed: busy
                                       ? null
                                       : () {
+                                          if (_mobile) {
+                                            unawaited(_openConnectorLink(
+                                                _registration));
+                                            return;
+                                          }
                                           FocusScope.of(context).unfocus();
                                           _passwordController.clear();
                                           setState(() {

@@ -1,3 +1,4 @@
+import '../widgets/glass_surface.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -1000,15 +1001,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(18),
   }) {
-    final xc = context.xColors;
     return AnimatedContainer(
       duration: AppMotion.of(context, AppMotion.standard),
       padding: padding,
-      decoration: BoxDecoration(
-        color: xc.cardBackground,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: xc.cardBorder),
-      ),
+      decoration: GlassSurface.panel(context),
       child: child,
     );
   }

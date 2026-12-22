@@ -16,6 +16,7 @@ class AppleStore {
   static const channel = MethodChannel('plus.svc.xconnect/apple');
   static const _fatalSyncCodes = {
     'appleSessionExpired',
+    'authUnverified',
     'appleReadOnly',
     'appleAccountMismatch',
   };
@@ -55,6 +56,9 @@ class AppleStore {
           errorCode = decoded['error'] as String?;
         }
       } catch (_) {}
+      if (errorCode == 'email_not_verified') {
+        throw const AppleStoreException('authUnverified', statusCode: 403);
+      }
       if (errorCode == 'read_only_account') {
         throw const AppleStoreException('appleReadOnly', statusCode: 403);
       }
