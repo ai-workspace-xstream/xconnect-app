@@ -138,10 +138,8 @@ class _MobileLoginState extends State<MobileLogin> {
     Widget providerButton(String provider) {
       final google = provider == 'google';
       return pill(
-        isIOS
-            ? (google ? 'authGoogleApp' : 'authGithubApp')
-            : (google ? 'authGoogle' : 'authGithub'),
-        () => isIOS ? run(() => browser(provider)) : widget.onWeb(provider),
+        google ? 'authGoogleApp' : 'authGithubApp',
+        () => run(() => browser(provider)),
         icon: Image.asset('assets/auth/$provider.png',
             width: 20,
             height: 20,
@@ -227,7 +225,7 @@ class _MobileLoginState extends State<MobileLogin> {
                       providerButton('github'),
                       const SizedBox(height: 12),
                       if (!isIOS) ...[
-                        pill('authAppleWeb', () => widget.onWeb('apple'),
+                        pill('authApple', () => run(() => browser('apple')),
                             icon: const Icon(Icons.apple, size: 20)),
                         const SizedBox(height: 8),
                         Text(t('authNotice'),

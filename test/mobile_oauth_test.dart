@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -6,6 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:xconnect/services/session/mobile_oauth.dart';
 import 'package:xconnect/widgets/mobile_login.dart';
 import 'package:xconnect/l10n/app_localizations.dart';
+
+class _LoopbackHttpOverrides extends HttpOverrides {}
+
+Future<T> _withRealHttp<T>(Future<T> Function() action) =>
+    HttpOverrides.runWithHttpOverrides(action, _LoopbackHttpOverrides());
 
 void main() {
   test('wrong callback state cannot exchange a browser code', () async {
@@ -96,9 +102,124 @@ void main() {
     expect(email, isTrue);
   });
 
-  testWidgets('Android Other sign-in options shows Apple web-only login',
+  test('mobile OAuth supports apple custom scheme callback with S256 verifier',
+      () async {
+    late Uri start;
+    final auth = MobileOAuth(MockClient((req) async {
+      if (req.method == 'GET') {
+        expect(req.url.path, '/api/auth/oauth/mobile/apple');
+        return http.Response('{"mobileOAuth":"S256"}', 200);
+      }
+      final verifier = req.headers['X-OAuth-Browser-Key']!;
+      expect(verifier.length, 64);
+      expect(start.toString(), isNot(contains(verifier)));
+      expect(start.queryParameters['code_challenge_method'], 'S256');
+      expect(start.queryParameters['code_challenge']!.length, 43);
+      expect(start.queryParameters.containsKey('redirect_port'), isFalse);
+      return http.Response('{"token":"apple-session"}', 200);
+    }));
+    final data = await auth.browser('apple', (uri) async {
+      start = uri;
+      return 'plus.svc.xconnect.auth://oauth/callback?state=${uri.queryParameters['state']}&exchange_code=web_${'b' * 64}';
+    });
+    expect(data?['token'], 'apple-session');
+  });
+
+  for (final provider in ['google', 'apple']) {
+    test('desktop loopback OAuth exchanges $provider code over local HTTP',
+        () async {
+      late Uri start;
+      late String capturedVerifier;
+      final auth = MobileOAuth(MockClient((req) async {
+        if (req.method == 'GET') {
+          expect(req.url.path, '/api/auth/oauth/mobile/$provider');
+          expect(req.url.queryParameters['availability'], '1');
+          return http.Response('{"mobileOAuth":"S256","loopback":true}', 200);
+        }
+        expect(req.url.path, '/api/auth/token/exchange');
+        capturedVerifier = req.headers['X-OAuth-Browser-Key']!;
+        expect(capturedVerifier.length, 64);
+        expect(start.toString(), isNot(contains(capturedVerifier)));
+        expect(start.queryParameters['code_challenge_method'], 'S256');
+        expect(start.queryParameters['code_challenge']!.length, 43);
+        return http.Response('{"token":"desktop-$provider"}', 200);
+      }));
+
+      final data =
+          await _withRealHttp(() => auth.desktop(provider, (uri) async {
+                start = uri;
+                final port = int.parse(uri.queryParameters['redirect_port']!);
+                final state = uri.queryParameters['state']!;
+                final favicon = await http.get(
+                  Uri(
+                      scheme: 'http',
+                      host: '127.0.0.1',
+                      port: port,
+                      path: '/favicon.ico'),
+                );
+                expect(favicon.statusCode, 404);
+                final callbackResp = await http.get(Uri(
+                  scheme: 'http',
+                  host: '127.0.0.1',
+                  port: port,
+                  path: '/oauth/callback',
+                  queryParameters: {
+                    'state': state,
+                    'exchange_code': 'web_${'c' * 64}',
+                  },
+                ));
+                expect(callbackResp.statusCode, 200);
+                expect(
+                  callbackResp.headers['content-type'],
+                  contains('text/html'),
+                );
+                expect(
+                    callbackResp.headers['x-content-type-options'], 'nosniff');
+                expect(callbackResp.headers['cache-control'], 'no-store');
+                expect(callbackResp.body, contains('Sign-in complete'));
+                return true;
+              }));
+      expect(data?['token'], 'desktop-$provider');
+    });
+  }
+
+  test('desktop loopback OAuth requires loopback capability', () async {
+    final auth = MobileOAuth(MockClient((req) async {
+      return http.Response('{"mobileOAuth":"S256"}', 200);
+    }));
+    await expectLater(
+      auth.desktop('google', (_) async => fail('must not launch browser')),
+      throwsA(
+        isA<AuthFailure>().having((e) => e.key, 'key', 'authUnavailable'),
+      ),
+    );
+  });
+
+  test('desktop loopback OAuth treats oauth_cancelled as null', () async {
+    final auth = MobileOAuth(MockClient((req) async {
+      if (req.method == 'GET') {
+        return http.Response('{"mobileOAuth":"S256","loopback":true}', 200);
+      }
+      fail('cancelled flow must not exchange token');
+    }));
+    final data = await _withRealHttp(() => auth.desktop('github', (uri) async {
+          final port = int.parse(uri.queryParameters['redirect_port']!);
+          final state = uri.queryParameters['state']!;
+          final resp = await http.get(Uri(
+            scheme: 'http',
+            host: '127.0.0.1',
+            port: port,
+            path: '/oauth/callback',
+            queryParameters: {'state': state, 'error': 'oauth_cancelled'},
+          ));
+          expect(resp.statusCode, 200);
+          return true;
+        }));
+    expect(data, isNull);
+  });
+
+  testWidgets('Android shows in-app Google, GitHub, Apple and email options',
       (tester) async {
-    String? webProvider;
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.android),
         localizationsDelegates: const [AppLocalizations.delegate],
@@ -107,21 +228,23 @@ void main() {
                 onEmail: () {},
                 onRegister: () {},
                 onLogin: (_) => fail('unexpected session'),
-                onWeb: (provider) => webProvider = provider,
+                onWeb: (_) => fail('Android must not fall back to web'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.textContaining('web only'), findsNothing);
     await tester.tap(find.text('Other sign-in options'));
     await tester.pumpAndSettle();
-    final appleWeb = find.text('Apple (Global, web only)');
-    expect(appleWeb, findsOneWidget);
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in with GitHub'), findsOneWidget);
+    expect(find.text('Sign in with Apple'), findsOneWidget);
     expect(find.text('For Apple Accounts outside mainland China only'),
         findsOneWidget);
-    await tester.ensureVisible(appleWeb);
-    await tester.tap(appleWeb);
-    expect(webProvider, 'apple');
+    expect(find.text('Email or username'), findsOneWidget);
+    expect(find.textContaining('web only'), findsNothing);
   });
 
-  testWidgets('iOS Other sign-in options hides Apple web-only login',
+  testWidgets('iOS keeps native Apple primary and hides duplicate Apple option',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.iOS),
@@ -134,8 +257,15 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
+    expect(find.text('Sign in with Apple'), findsOneWidget);
+    expect(find.text('For Apple Accounts outside mainland China only'),
+        findsOneWidget);
     await tester.tap(find.text('Other sign-in options'));
     await tester.pumpAndSettle();
+    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Sign in with GitHub'), findsOneWidget);
+    expect(find.text('Email or username'), findsOneWidget);
+    expect(find.text('Sign in with Apple'), findsNothing);
     expect(find.text('Apple (Global, web only)'), findsNothing);
   });
 }

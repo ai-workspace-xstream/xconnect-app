@@ -9,8 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import '../services/account_usage_service.dart';
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/session/mobile_oauth.dart';
 import '../services/session/session_manager.dart';
 import '../services/session/network_access_policy.dart';
 import '../services/notifications/quota_notifications.dart';
@@ -57,6 +59,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _mfaCodeController = TextEditingController();
+  final http.Client _desktopOAuthClient = http.Client();
+  final TextEditingController _desktopOtpController = TextEditingController();
+  MobileOAuth? _desktopPendingOAuth;
+  bool _desktopOtpSent = false;
+  bool _desktopOAuthBusy = false;
 
   String _initialBaseUrl() {
     final saved = _sessionManager.baseUrl.value.trim();
@@ -88,6 +95,8 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController.dispose();
     _passwordController.dispose();
     _mfaCodeController.dispose();
+    _desktopOAuthClient.close();
+    _desktopOtpController.dispose();
     super.dispose();
   }
 
@@ -276,7 +285,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (_submitting || !(_formKey.currentState?.validate() ?? false)) return;
+    if (_submitting ||
+        _desktopOAuthBusy ||
+        !(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
     setState(() {
       _submitting = true;
       _submissionErrorKey = null;
@@ -357,6 +370,279 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  void _clearDesktopOAuthState() {
+    _desktopPendingOAuth = null;
+    _desktopOtpSent = false;
+    _desktopOtpController.clear();
+  }
+
+  Future<void> _runDesktopOAuth(Future<void> Function() action) async {
+    if (_desktopOAuthBusy || _submitting || _sessionManager.loading.value) {
+      return;
+    }
+    setState(() {
+      _desktopOAuthBusy = true;
+      _submissionErrorKey = null;
+    });
+    try {
+      await action();
+    } on AuthFailure catch (e) {
+      if (mounted) setState(() => _submissionErrorKey = e.key);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _submissionErrorKey = 'connectorLoginFailed');
+      }
+    } finally {
+      if (mounted) setState(() => _desktopOAuthBusy = false);
+    }
+  }
+
+  Future<void> _handleDesktopOAuth(String provider) async {
+    final oauth = MobileOAuth(_desktopOAuthClient);
+    final data = await oauth.desktop(
+      provider,
+      (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
+    );
+    if (!mounted || data == null) return;
+    if (oauth.email != null) {
+      _desktopPendingOAuth = oauth;
+      _desktopOtpController.clear();
+      _desktopOtpSent = false;
+      await _sendDesktopOtp();
+    } else {
+      await _completeDesktopOAuth(data, provider);
+    }
+  }
+
+  Future<void> _sendDesktopOtp() async {
+    final pending = _desktopPendingOAuth;
+    if (pending == null) return;
+    await pending.send();
+    if (mounted) setState(() => _desktopOtpSent = true);
+  }
+
+  Future<void> _verifyDesktopOtp() async {
+    final pending = _desktopPendingOAuth;
+    if (pending == null) return;
+    final email = pending.email ?? '';
+    final data = await pending.confirm(_desktopOtpController.text.trim());
+    await _completeDesktopOAuth(data, email);
+  }
+
+  Future<void> _completeDesktopOAuth(
+    Map<String, dynamic> data,
+    String email,
+  ) async {
+    if (!mounted) return;
+    final result = await _sessionManager.completeMobileLogin(data, email);
+    if (!mounted) return;
+    if (result.success) {
+      _clearDesktopOAuthState();
+      _finishReauthentication(result);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.get(result.message))),
+      );
+    } else {
+      setState(() => _submissionErrorKey = result.message);
+    }
+  }
+
+  Widget _buildDesktopOAuthButtons(BuildContext context, bool busy) {
+    final cs = Theme.of(context).colorScheme;
+    final xc = context.xColors;
+    final t = context.l10n.get;
+
+    Widget oauthButton(String labelKey, VoidCallback onPressed, Widget icon) {
+      return OutlinedButton(
+        onPressed: busy ? null : onPressed,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: cs.onSurface,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            icon,
+            const SizedBox(width: 9),
+            Flexible(child: Text(t(labelKey), textAlign: TextAlign.center)),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            const Expanded(child: Divider()),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                t('authOr'),
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: xc.mutedText),
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        ),
+        const SizedBox(height: 16),
+        oauthButton(
+          'authApple',
+          () => _runDesktopOAuth(() => _handleDesktopOAuth('apple')),
+          const Icon(Icons.apple, size: 20),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          t('authNotice'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        oauthButton(
+          'authGoogleApp',
+          () => _runDesktopOAuth(() => _handleDesktopOAuth('google')),
+          Image.asset(
+            'assets/auth/google.png',
+            width: 20,
+            height: 20,
+            excludeFromSemantics: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+        oauthButton(
+          'authGithubApp',
+          () => _runDesktopOAuth(() => _handleDesktopOAuth('github')),
+          Image.asset(
+            'assets/auth/github.png',
+            width: 20,
+            height: 20,
+            excludeFromSemantics: true,
+            color: cs.onSurface,
+          ),
+        ),
+        if (_desktopOAuthBusy)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Center(child: CircularProgressIndicator.adaptive()),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopOtpView(BuildContext context, MobileOAuth pending) {
+    final cs = Theme.of(context).colorScheme;
+    final t = context.l10n.get;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 32,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: IconButton(
+                          tooltip: t('authBack'),
+                          onPressed: _desktopOAuthBusy
+                              ? null
+                              : () => setState(() {
+                                    _clearDesktopOAuthState();
+                                    _submissionErrorKey = null;
+                                  }),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                      ),
+                      Text(
+                        t('authVerify'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(pending.email ?? '', textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _desktopOtpController,
+                        enabled: !_desktopOAuthBusy,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: t('authCode'),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                          ),
+                        ),
+                        onSubmitted: (_) => _runDesktopOAuth(_verifyDesktopOtp),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: _desktopOAuthBusy
+                            ? null
+                            : () => _runDesktopOAuth(_verifyDesktopOtp),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: Text(t('authVerify')),
+                      ),
+                      TextButton(
+                        onPressed: _desktopOAuthBusy
+                            ? null
+                            : () => _runDesktopOAuth(_sendDesktopOtp),
+                        child: Text(
+                          t(_desktopOtpSent ? 'authResend' : 'authSend'),
+                        ),
+                      ),
+                      if (_desktopOAuthBusy)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Center(
+                            child: CircularProgressIndicator.adaptive(),
+                          ),
+                        ),
+                      if (_submissionErrorKey case final errorKey?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              t(errorKey),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: cs.error),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _finishReauthentication(LoginResult result) {
     if (!result.success) return;
     _emailMode = false;
@@ -369,6 +655,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _baseUrlController.text = _initialBaseUrl();
     _usernameController.text = _sessionManager.currentUser.value ?? '';
     _passwordController.clear();
+    _clearDesktopOAuthState();
     setState(() {
       _reauthenticating = true;
       _submissionErrorKey = null;
@@ -376,6 +663,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogout() async {
+    _clearDesktopOAuthState();
     await _sessionManager.logout();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -734,6 +1022,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final canSwitchMode = !isMfaRequired && !_reauthenticating;
     final isRegistration = canSwitchMode && _registerMode;
 
+    if (!_mobile && _desktopPendingOAuth != null) {
+      return _buildDesktopOtpView(context, _desktopPendingOAuth!);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
@@ -959,7 +1250,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ValueListenableBuilder<bool>(
                           valueListenable: _sessionManager.loading,
                           builder: (context, loading, _) {
-                            final busy = loading || _submitting;
+                            final busy =
+                                loading || _submitting || _desktopOAuthBusy;
                             final action = ElevatedButton(
                               onPressed: busy
                                   ? null
@@ -1047,6 +1339,27 @@ class _LoginScreenState extends State<LoginScreen> {
                                     },
                               child: Text(context.l10n.get('cancel')),
                             ),
+                          ),
+
+                        if (!_mobile && !isMfaRequired && !isRegistration)
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _baseUrlController,
+                            builder: (context, endpoint, _) {
+                              if (SessionManager.normalizeWorkspaceEndpoint(
+                                    endpoint.text,
+                                  ) !=
+                                  SessionManager.defaultWorkspaceEndpoint) {
+                                return const SizedBox.shrink();
+                              }
+                              return ValueListenableBuilder<bool>(
+                                valueListenable: _sessionManager.loading,
+                                builder: (context, loading, _) =>
+                                    _buildDesktopOAuthButtons(
+                                  context,
+                                  loading || _submitting || _desktopOAuthBusy,
+                                ),
+                              );
+                            },
                           ),
 
                         if (_submissionErrorKey case final errorKey?)
