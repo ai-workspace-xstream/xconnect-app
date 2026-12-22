@@ -238,9 +238,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Sign in with GitHub'), findsOneWidget);
-    expect(find.text('Sign in with Apple'), findsOneWidget);
+    expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
     expect(find.text('For Apple Accounts outside mainland China only'),
-        findsOneWidget);
+        findsNothing);
     expect(find.text('Email or username'), findsOneWidget);
     expect(find.textContaining('web only'), findsNothing);
   });
@@ -259,16 +259,16 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in with Apple'), findsOneWidget);
+    expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
     expect(find.text('For Apple Accounts outside mainland China only'),
-        findsOneWidget);
+        findsNothing);
     await tester.tap(find.text('Other sign-in options'));
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Sign in with GitHub'), findsOneWidget);
-    expect(find.text('Use another Global Apple Account'), findsOneWidget);
+    expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
     expect(find.text('Email or username'), findsOneWidget);
-    expect(find.text('Sign in with Apple'), findsNothing);
+    expect(find.text('Use another Global Apple Account'), findsNothing);
     expect(find.textContaining('web only'), findsNothing);
   });
 
@@ -298,16 +298,16 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () {}))));
     await tester.pumpAndSettle();
-    expect(find.text('Use another Global Apple Account'), findsNothing);
+    expect(find.text('Sign in with Apple (Global)'), findsOneWidget);
 
-    await tester.tap(find.text('Sign in with Apple'));
+    await tester.tap(find.text('Sign in with Apple (Global)'));
     await tester.pumpAndSettle();
 
     expect(
         find.text(
-            'This device’s Apple Account could not sign in (for example, a Mainland China account). Use another non-Mainland China (Global) Apple Account below.'),
+            'This device’s Apple Account could not sign in. Tap below to sign in with Apple (Global).'),
         findsOneWidget);
-    expect(find.text('Use another Global Apple Account'), findsOneWidget);
+    expect(find.text('Sign in with Apple (Global)'), findsNWidgets(2));
   });
 
   test('googleNativeClientId validates availability response', () async {

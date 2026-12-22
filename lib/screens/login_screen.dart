@@ -457,14 +457,15 @@ class _LoginScreenState extends State<LoginScreen> {
         onPressed: busy ? null : onPressed,
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           foregroundColor: cs.onSurface,
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            icon,
-            const SizedBox(width: 9),
-            Flexible(child: Text(t(labelKey), textAlign: TextAlign.center)),
+            SizedBox(width: 22, child: Center(child: icon)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(t(labelKey), textAlign: TextAlign.start)),
           ],
         ),
       );
@@ -495,12 +496,6 @@ class _LoginScreenState extends State<LoginScreen> {
           'authApple',
           () => _runDesktopOAuth(() => _handleDesktopOAuth('apple')),
           const Icon(Icons.apple, size: 20),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          t('authNotice'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 12),
         oauthButton(
