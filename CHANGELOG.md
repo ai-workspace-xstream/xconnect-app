@@ -1,5 +1,9 @@
 # Unreleased
 
+## 1.2.1+40
+
+- Fix iOS Apple Global web sign-in 2FA verification code input freeze by using standard non-ephemeral `ASWebAuthenticationSession` and preferring the foreground-active window scene anchor.
+
 ## 1.2.1+39
 
 - Align the mobile login back button and title on a single balanced header row, centre the left-aligned provider button tracks, and optically match the Apple icon size.

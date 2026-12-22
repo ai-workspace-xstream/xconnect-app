@@ -202,11 +202,13 @@ private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
   }
 
   func startBrowser(_ address: String?, _ result: @escaping FlutterResult) {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let window = scenes.first(where: { $0.activationState == .foregroundActive })?.windows.first(where: { $0.isKeyWindow })
+      ?? scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow })
     guard pending == nil, let url = URL(string: address ?? ""),
           url.scheme == "https", url.host == "accounts.svc.plus", url.user == nil,
           url.port == nil, ["/api/auth/oauth/mobile/google", "/api/auth/oauth/mobile/github", "/api/auth/oauth/mobile/apple"].contains(url.path),
-          let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else {
+          let window else {
       result(FlutterError(code: "unavailable", message: nil, details: nil))
       return
     }
@@ -227,9 +229,11 @@ private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
     }
     browser = session
     session.presentationContextProvider = self
-    if url.path == "/api/auth/oauth/mobile/apple" {
-      session.prefersEphemeralWebBrowserSession = true
-    }
+    // Keep standard non-ephemeral ASWebAuthenticationSession for Apple web OAuth:
+    // ephemeral mode breaks appleid.apple.com / idmsa.apple.com 2FA iframe focus and
+    // input on iOS, whereas standard mode still allows signing in with any Global
+    // Apple Account independent of the device's system iCloud account.
+    session.prefersEphemeralWebBrowserSession = false
     if !session.start() {
       finish(FlutterError(code: "browser_failed", message: nil, details: nil))
     }
