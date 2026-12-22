@@ -204,7 +204,7 @@ private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
   func startBrowser(_ address: String?, _ result: @escaping FlutterResult) {
     guard pending == nil, let url = URL(string: address ?? ""),
           url.scheme == "https", url.host == "accounts.svc.plus", url.user == nil,
-          url.port == nil, ["/api/auth/oauth/mobile/google", "/api/auth/oauth/mobile/github"].contains(url.path),
+          url.port == nil, ["/api/auth/oauth/mobile/google", "/api/auth/oauth/mobile/github", "/api/auth/oauth/mobile/apple"].contains(url.path),
           let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) else {
       result(FlutterError(code: "unavailable", message: nil, details: nil))
@@ -227,6 +227,9 @@ private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
     }
     browser = session
     session.presentationContextProvider = self
+    if url.path == "/api/auth/oauth/mobile/apple" {
+      session.prefersEphemeralWebBrowserSession = true
+    }
     if !session.start() {
       finish(FlutterError(code: "browser_failed", message: nil, details: nil))
     }
@@ -278,10 +281,16 @@ private final class AppleLogin: NSObject, ASAuthorizationControllerDelegate,
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-    if (error as? ASAuthorizationError)?.code == .canceled {
-      finish(nil)
+    if let authError = error as? ASAuthorizationError {
+      if authError.code == .canceled {
+        finish(nil)
+      } else {
+        NSLog("XConnect AppleLogin failed code=%ld", authError.code.rawValue)
+        finish(FlutterError(code: "apple_authorization_failed", message: "\(authError.code.rawValue)", details: error.localizedDescription))
+      }
     } else {
-      finish(FlutterError(code: "apple_authorization_failed", message: nil, details: nil))
+      NSLog("XConnect AppleLogin failed non-ASAuthorizationError: %@", String(describing: type(of: error)))
+      finish(FlutterError(code: "apple_authorization_failed", message: nil, details: error.localizedDescription))
     }
   }
 }

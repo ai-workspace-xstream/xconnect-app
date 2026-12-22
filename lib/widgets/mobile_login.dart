@@ -26,7 +26,7 @@ class _MobileLoginState extends State<MobileLogin> {
   final client = http.Client();
   final code = TextEditingController();
   MobileOAuth? enrollment;
-  bool busy = false, more = false, sent = false;
+  bool busy = false, more = false, sent = false, appleSwitchSuggested = false;
   String? error;
   @override
   void dispose() {
@@ -53,10 +53,25 @@ class _MobileLoginState extends State<MobileLogin> {
   }
 
   Future<void> apple() async {
-    final credentials = await NativeBridge.appleSignIn();
+    final Map<String, String>? credentials;
+    try {
+      credentials = await NativeBridge.appleSignIn();
+    } on PlatformException {
+      appleSwitchSuggested = true;
+      throw const AuthFailure('authAppleNativeFailed');
+    }
     if (!mounted || credentials == null) return;
     final oauth = MobileOAuth(client);
-    final data = await oauth.apple(credentials);
+    final Map<String, dynamic> data;
+    try {
+      data = await oauth.apple(credentials);
+    } on AuthFailure {
+      appleSwitchSuggested = true;
+      rethrow;
+    } on PlatformException {
+      appleSwitchSuggested = true;
+      throw const AuthFailure('authAppleNativeFailed');
+    }
     await accept(oauth, data, 'Apple');
   }
 
@@ -87,6 +102,7 @@ class _MobileLoginState extends State<MobileLogin> {
   }
 
   Future<void> browser(String provider) async {
+    if (provider == 'apple') appleSwitchSuggested = false;
     final oauth = MobileOAuth(client);
     final data = await oauth.browser(provider,
         (url) async => mounted ? await NativeBridge.browserSignIn(url) : null);
@@ -203,6 +219,7 @@ class _MobileLoginState extends State<MobileLogin> {
                                     code.clear();
                                     sent = false;
                                     error = null;
+                                    appleSwitchSuggested = false;
                                   }),
                           icon: const Icon(Icons.arrow_back),
                         ),
@@ -251,15 +268,14 @@ class _MobileLoginState extends State<MobileLogin> {
                       const SizedBox(height: 12),
                       providerButton('github'),
                       const SizedBox(height: 12),
-                      if (!isIOS) ...[
-                        pill('authApple', () => run(() => browser('apple')),
-                            icon: const Icon(Icons.apple, size: 20)),
-                        const SizedBox(height: 8),
-                        Text(t('authNotice'),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall),
-                        const SizedBox(height: 12),
-                      ],
+                      pill(isIOS ? 'authAppleSwitch' : 'authApple',
+                          () => run(() => browser('apple')),
+                          icon: const Icon(Icons.apple, size: 20)),
+                      const SizedBox(height: 8),
+                      Text(t('authNotice'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 12),
                       pill('authEmail', widget.onEmail,
                           icon: const Icon(Icons.mail_outline, size: 20)),
                     ] else ...[
@@ -291,6 +307,15 @@ class _MobileLoginState extends State<MobileLogin> {
                               style: TextStyle(color: cs.error)),
                         ),
                       ),
+                    if (!more &&
+                        isIOS &&
+                        pending == null &&
+                        appleSwitchSuggested) ...[
+                      const SizedBox(height: 12),
+                      pill('authAppleSwitch', () => run(() => browser('apple')),
+                          icon: const Icon(Icons.switch_account_outlined,
+                              size: 20)),
+                    ],
                     if (pending == null) ...[
                       const SizedBox(height: 16),
                       Column(

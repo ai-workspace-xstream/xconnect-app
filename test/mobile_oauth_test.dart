@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -244,7 +245,8 @@ void main() {
     expect(find.textContaining('web only'), findsNothing);
   });
 
-  testWidgets('iOS keeps native Apple primary and hides duplicate Apple option',
+  testWidgets(
+      'iOS keeps native Apple primary and shows Global Apple switch option',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
         theme: ThemeData(platform: TargetPlatform.iOS),
@@ -264,9 +266,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Sign in with Google'), findsOneWidget);
     expect(find.text('Sign in with GitHub'), findsOneWidget);
+    expect(find.text('Use another Global Apple Account'), findsOneWidget);
     expect(find.text('Email or username'), findsOneWidget);
     expect(find.text('Sign in with Apple'), findsNothing);
-    expect(find.text('Apple (Global, web only)'), findsNothing);
+    expect(find.textContaining('web only'), findsNothing);
+  });
+
+  testWidgets(
+      'iOS shows fallback message and Global Apple switch when native Apple fails',
+      (tester) async {
+    const channel = MethodChannel('plus.svc.xconnect/native');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'appleSignIn') {
+        throw PlatformException(
+            code: 'apple_authorization_failed', message: '1000');
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        localizationsDelegates: const [AppLocalizations.delegate],
+        home: Scaffold(
+            body: MobileLogin(
+                onEmail: () {},
+                onRegister: () {},
+                onLogin: (_) => fail('unexpected session'),
+                onWeb: (_) => fail('unexpected browser'),
+                onImport: () {}))));
+    await tester.pumpAndSettle();
+    expect(find.text('Use another Global Apple Account'), findsNothing);
+
+    await tester.tap(find.text('Sign in with Apple'));
+    await tester.pumpAndSettle();
+
+    expect(
+        find.text(
+            'This device’s Apple Account could not sign in (for example, a Mainland China account). Use another non-Mainland China (Global) Apple Account below.'),
+        findsOneWidget);
+    expect(find.text('Use another Global Apple Account'), findsOneWidget);
   });
 
   test('googleNativeClientId validates availability response', () async {
