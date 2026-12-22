@@ -1,5 +1,11 @@
 # Unreleased
 
+## 1.2.1+39
+
+- Align the mobile login back button and title on a single balanced header row, centre the left-aligned provider button tracks, and optically match the Apple icon size.
+
+- Make the Apple subscription card collapsible (expanded by default), rename it to "订阅", keep plan specs on a single line, and expand the auto-renew notice to cover App Store Guideline 3.1.2(c).
+
 ## 1.2.1+38
 
 - Simplify Apple sign-in button labels to "Sign in with Apple (Global)" / "使用 Apple 登录（国际版）" and remove the region notice caption under login buttons.

@@ -460,13 +460,27 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           foregroundColor: cs.onSurface,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            SizedBox(width: 22, child: Center(child: icon)),
-            const SizedBox(width: 12),
-            Expanded(child: Text(t(labelKey), textAlign: TextAlign.start)),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) => Center(
+            child: SizedBox(
+              width: box.maxWidth < 236 ? box.maxWidth : 236,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  SizedBox(width: 22, child: Center(child: icon)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      t(labelKey),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.start,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -495,7 +509,7 @@ class _LoginScreenState extends State<LoginScreen> {
         oauthButton(
           'authApple',
           () => _runDesktopOAuth(() => _handleDesktopOAuth('apple')),
-          const Icon(Icons.apple, size: 20),
+          const Icon(Icons.apple, size: 22),
         ),
         const SizedBox(height: 12),
         oauthButton(
@@ -549,23 +563,37 @@ class _LoginScreenState extends State<LoginScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: IconButton(
-                          tooltip: t('authBack'),
-                          onPressed: _desktopOAuthBusy
-                              ? null
-                              : () => setState(() {
-                                    _clearDesktopOAuthState();
-                                    _submissionErrorKey = null;
-                                  }),
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                      ),
-                      Text(
-                        t('authVerify'),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              tooltip: t('authBack'),
+                              onPressed: _desktopOAuthBusy
+                                  ? null
+                                  : () => setState(() {
+                                        _clearDesktopOAuthState();
+                                        _submissionErrorKey = null;
+                                      }),
+                              icon: const Icon(Icons.arrow_back),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              t('authVerify'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const SizedBox(width: 40),
+                        ],
                       ),
                       const SizedBox(height: 16),
                       Text(pending.email ?? '', textAlign: TextAlign.center),
@@ -1041,20 +1069,40 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         if (_mobile) ...[
                           if (!isMfaRequired)
-                            Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconButton(
-                                    onPressed: _submitting
-                                        ? null
-                                        : () => setState(() {
-                                              _emailMode = false;
-                                              _passwordController.clear();
-                                            }),
-                                    icon: const Icon(Icons.arrow_back),
-                                    tooltip: context.l10n.get('authBack'))),
-                          Text(context.l10n.get('authSignIn'),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.headlineSmall),
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => setState(() {
+                                                _emailMode = false;
+                                                _passwordController.clear();
+                                              }),
+                                      icon: const Icon(Icons.arrow_back),
+                                      tooltip: context.l10n.get('authBack')),
+                                ),
+                                Expanded(
+                                  child: Text(context.l10n.get('authSignIn'),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineSmall
+                                          ?.copyWith(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.w600)),
+                                ),
+                                const SizedBox(width: 40),
+                              ],
+                            )
+                          else
+                            Text(context.l10n.get('authSignIn'),
+                                textAlign: TextAlign.center,
+                                style:
+                                    Theme.of(context).textTheme.headlineSmall),
                         ] else ...[
                           Icon(Icons.link_outlined, size: 64, color: xc.brand),
                           const SizedBox(height: 16),

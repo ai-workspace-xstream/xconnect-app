@@ -24,7 +24,7 @@ class ApplePlans extends StatefulWidget {
 
 class _ApplePlansState extends State<ApplePlans> {
   final client = http.Client();
-  bool busy = false, queued = false;
+  bool busy = false, queued = false, _expanded = true;
   String? message, token, selectedId;
   List<Map<String, String>> items = [];
 
@@ -226,7 +226,7 @@ class _ApplePlansState extends State<ApplePlans> {
         borderRadius: BorderRadius.circular(AppRadius.sm + 4),
         onTap: busy ? null : () => setState(() => selectedId = id),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.sm + 4),
             border: Border.all(
@@ -295,16 +295,23 @@ class _ApplePlansState extends State<ApplePlans> {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      _specForItem(t, item),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: xc.mutedText,
-                          ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        _specForItem(t, item),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: xc.mutedText,
+                              fontSize: 12,
+                            ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -346,6 +353,13 @@ class _ApplePlansState extends State<ApplePlans> {
       }
     }
     final isSelectedActive = selectedItem?['active'] == 'true';
+    String? activeName;
+    for (final item in items) {
+      if (item['active'] == 'true') {
+        activeName = item['name'];
+        break;
+      }
+    }
 
     return Container(
       width: double.infinity,
@@ -354,154 +368,205 @@ class _ApplePlansState extends State<ApplePlans> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.workspace_premium_outlined, size: 18, color: xc.brand),
-              const SizedBox(width: 8),
-              Text(
-                t('applePlansTitle'),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              const Spacer(),
-              if (hasActiveEntitlement)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: xc.successMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Text(
-                    t('appleBoundAccount'),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: xc.successForeground,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (isSessionExpired) ...[
-            _buildStatusBanner(context, 'appleSessionExpired'),
-            if (widget.onReauthenticate != null) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: widget.onReauthenticate,
-                  icon: const Icon(Icons.login, size: 18),
-                  label: Text(t('connectorSignInAgain')),
-                ),
-              ),
-            ],
-          ] else ...[
-            if (items.isNotEmpty) ...[
-              for (var i = 0; i < items.length; i++) ...[
-                _buildPlanTile(context, items[i]),
-                if (i != items.length - 1) const SizedBox(height: 8),
-              ],
-              const SizedBox(height: 14),
-              if (selectedItem != null)
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: busy || isSelectedActive
-                        ? null
-                        : () => run('purchase', selectedItem!['id']),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                    ),
-                    child: busy
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: xc.onInk,
-                            ),
-                          )
-                        : Text(
-                            isSelectedActive
-                                ? t('appleActivePlan')
-                                : '${hasActiveEntitlement ? t('appleSwitchPlanCta') : t('appleSubscribeCta')} · ${selectedItem['price']}${t('appleMonth')}',
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            label: t('applePlansTitle'),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(Icons.workspace_premium_outlined,
+                        size: 18, color: xc.brand),
+                    const SizedBox(width: 8),
+                    Text(
+                      t('applePlansTitle'),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: cs.onSurface,
+                            fontWeight: FontWeight.w600,
                           ),
-                  ),
+                    ),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: hasActiveEntitlement
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: xc.successMuted,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                ),
+                                child: Text(
+                                  _expanded
+                                      ? t('appleBoundAccount')
+                                      : (activeName ?? t('appleActivePlan')),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelSmall
+                                      ?.copyWith(
+                                        color: xc.successForeground,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                      color: xc.mutedText,
+                    ),
+                  ],
                 ),
-            ] else if (busy) ...[
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: LinearProgressIndicator(),
               ),
-            ],
-            if (message != null) ...[
-              const SizedBox(height: 10),
-              _buildStatusBanner(context, message!),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (items.isEmpty) ...[
-                  TextButton(
-                    onPressed: busy ? null : () => run('products'),
-                    child: Text(t('appleReload')),
-                  ),
-                ],
-                TextButton(
-                  onPressed: busy ? null : () => run('restore'),
-                  child: Text(t('appleRestore')),
-                ),
-                Text('·', style: TextStyle(color: xc.mutedText)),
-                TextButton(
-                  onPressed: _manageSubscriptions,
-                  child: Text(t('appleManage')),
-                ),
-              ],
             ),
-            Text(
-              t('appleAutoRenewNotice'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: xc.mutedText,
-                    fontSize: 11,
-                  ),
-            ),
-            const SizedBox(height: 2),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: xc.mutedText,
-                  ),
-                  onPressed: () => open(
-                    'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
-                  ),
-                  child: Text(
-                    t('appleTerms'),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-                Text('·', style: TextStyle(color: xc.mutedText, fontSize: 11)),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: xc.mutedText,
-                  ),
-                  onPressed: () => open('https://xworktech.com/privacy/'),
-                  child: Text(
-                    t('applePrivacy'),
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 12),
+                      if (isSessionExpired) ...[
+                        _buildStatusBanner(context, 'appleSessionExpired'),
+                        if (widget.onReauthenticate != null) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: widget.onReauthenticate,
+                              icon: const Icon(Icons.login, size: 18),
+                              label: Text(t('connectorSignInAgain')),
+                            ),
+                          ),
+                        ],
+                      ] else ...[
+                        if (items.isNotEmpty) ...[
+                          for (var i = 0; i < items.length; i++) ...[
+                            _buildPlanTile(context, items[i]),
+                            if (i != items.length - 1)
+                              const SizedBox(height: 8),
+                          ],
+                          const SizedBox(height: 14),
+                          if (selectedItem != null)
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: busy || isSelectedActive
+                                    ? null
+                                    : () =>
+                                        run('purchase', selectedItem!['id']),
+                                style: ElevatedButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 13),
+                                ),
+                                child: busy
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: xc.onInk,
+                                        ),
+                                      )
+                                    : Text(
+                                        isSelectedActive
+                                            ? t('appleActivePlan')
+                                            : '${hasActiveEntitlement ? t('appleSwitchPlanCta') : t('appleSubscribeCta')} · ${selectedItem['price']}${t('appleMonth')}',
+                                      ),
+                              ),
+                            ),
+                        ] else if (busy) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: LinearProgressIndicator(),
+                          ),
+                        ],
+                        if (message != null) ...[
+                          const SizedBox(height: 10),
+                          _buildStatusBanner(context, message!),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (items.isEmpty) ...[
+                              TextButton(
+                                onPressed: busy ? null : () => run('products'),
+                                child: Text(t('appleReload')),
+                              ),
+                            ],
+                            TextButton(
+                              onPressed: busy ? null : () => run('restore'),
+                              child: Text(t('appleRestore')),
+                            ),
+                            Text('·', style: TextStyle(color: xc.mutedText)),
+                            TextButton(
+                              onPressed: _manageSubscriptions,
+                              child: Text(t('appleManage')),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          t('appleAutoRenewNotice'),
+                          textAlign: TextAlign.center,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: xc.mutedText,
+                                    fontSize: 11,
+                                  ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: xc.mutedText,
+                              ),
+                              onPressed: () => open(
+                                'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+                              ),
+                              child: Text(
+                                t('appleTerms'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Text('·',
+                                style: TextStyle(
+                                    color: xc.mutedText, fontSize: 11)),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: xc.mutedText,
+                              ),
+                              onPressed: () =>
+                                  open('https://xworktech.com/privacy/'),
+                              child: Text(
+                                t('applePrivacy'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
         ],
       ),
     );
