@@ -159,25 +159,34 @@ class _MobileLoginState extends State<MobileLogin> {
       return OutlinedButton(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(50),
-          padding: useStart ? const EdgeInsets.symmetric(horizontal: 24) : null,
+          padding: useStart ? const EdgeInsets.symmetric(horizontal: 20) : null,
           foregroundColor: cs.onSurface,
           backgroundColor: surface,
           shape: const StadiumBorder(),
         ),
         onPressed: busy ? null : action,
         child: useStart
-            ? Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  SizedBox(width: 22, child: Center(child: icon)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(t(key),
-                        textAlign: TextAlign.start,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
+            ? LayoutBuilder(
+                builder: (context, box) => Center(
+                  child: SizedBox(
+                    width: box.maxWidth < 236 ? box.maxWidth : 236,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: [
+                        SizedBox(width: 22, child: Center(child: icon)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(t(key),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.start,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 16, fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -225,22 +234,39 @@ class _MobileLoginState extends State<MobileLogin> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (!isPrimary)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: IconButton(
-                          tooltip: t('authBack'),
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                    more = false;
-                                    enrollment = null;
-                                    code.clear();
-                                    sent = false;
-                                    error = null;
-                                    appleSwitchSuggested = false;
-                                  }),
-                          icon: const Icon(Icons.arrow_back),
-                        ),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              tooltip: t('authBack'),
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() {
+                                        more = false;
+                                        enrollment = null;
+                                        code.clear();
+                                        sent = false;
+                                        error = null;
+                                        appleSwitchSuggested = false;
+                                      }),
+                              icon: const Icon(Icons.arrow_back),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              pending != null
+                                  ? t('authVerify')
+                                  : t('authSignIn'),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontSize: 24, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const SizedBox(width: 40),
+                        ],
                       )
                     else ...[
                       Center(
@@ -249,17 +275,13 @@ class _MobileLoginState extends State<MobileLogin> {
                               height: 48,
                               excludeFromSemantics: true)),
                       const SizedBox(height: 12),
+                      Text(
+                        'XConnect',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall
+                            ?.copyWith(fontSize: 26),
+                      ),
                     ],
-                    Text(
-                      pending != null
-                          ? t('authVerify')
-                          : more
-                              ? t('authSignIn')
-                              : 'XConnect',
-                      textAlign: TextAlign.center,
-                      style:
-                          theme.textTheme.headlineSmall?.copyWith(fontSize: 26),
-                    ),
                     const SizedBox(height: 24),
                     if (pending != null) ...[
                       Text(pending.email!, textAlign: TextAlign.center),
@@ -287,7 +309,7 @@ class _MobileLoginState extends State<MobileLogin> {
                       providerButton('github', alignStart: true),
                       const SizedBox(height: 12),
                       pill('authApple', () => run(() => browser('apple')),
-                          icon: const Icon(Icons.apple, size: 20),
+                          icon: const Icon(Icons.apple, size: 22),
                           alignStart: true),
                       const SizedBox(height: 12),
                       pill('authEmail', widget.onEmail,
@@ -296,7 +318,7 @@ class _MobileLoginState extends State<MobileLogin> {
                     ] else ...[
                       if (isIOS) ...[
                         pill('authApple', () => run(apple),
-                            icon: const Icon(Icons.apple, size: 20)),
+                            icon: const Icon(Icons.apple, size: 22)),
                       ] else
                         providerButton('google'),
                       const SizedBox(height: 12),
@@ -328,7 +350,7 @@ class _MobileLoginState extends State<MobileLogin> {
                               size: 20)),
                     ],
                     if (pending == null) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -336,7 +358,7 @@ class _MobileLoginState extends State<MobileLogin> {
                             onPressed: busy ? null : widget.onRegister,
                             style: TextButton.styleFrom(
                               foregroundColor: cs.primary,
-                              minimumSize: const Size.fromHeight(48),
+                              minimumSize: const Size.fromHeight(44),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                             ),
@@ -348,7 +370,7 @@ class _MobileLoginState extends State<MobileLogin> {
                             onPressed: busy ? null : widget.onImport,
                             style: TextButton.styleFrom(
                               foregroundColor: cs.primary,
-                              minimumSize: const Size.fromHeight(48),
+                              minimumSize: const Size.fromHeight(44),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                             ),
@@ -357,7 +379,7 @@ class _MobileLoginState extends State<MobileLogin> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 300),
