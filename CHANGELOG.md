@@ -1,5 +1,9 @@
 # Unreleased
 
+## 1.2.1+42
+
+- Harden default-on iOS Apple In-App Purchase synchronization with `https://accounts.svc.plus`: normalize `http://accounts.svc.plus/` and mixed-case hosts to the canonical HTTPS endpoint, recover expired sessions via `sendWithSessionRecovery`, silently reconcile active already-finished StoreKit 2 entitlements without prompting for Apple ID password, and re-detect App Store storefront on app resume.
+
 ## 1.2.1+41
 
 - Default the Connector sign-in page to Email sign-in, Email registration, and self-hosted config import, moving Google, GitHub, and Apple (Global) into a collapsible Advanced options section gated by a new Experimental Features toggle (default off) in Settings.

@@ -141,6 +141,7 @@ void main() {
       }
     });
     addTearDown(() async {
+      ApplePlans.resetReconciledCacheForTesting();
       messenger.setMockMethodCallHandler(AppleStore.channel, null);
       SharedPreferences.setMockInitialValues({});
       await SessionManager.instance.init();
@@ -239,6 +240,7 @@ void main() {
       }
     });
     addTearDown(() async {
+      ApplePlans.resetReconciledCacheForTesting();
       messenger.setMockMethodCallHandler(AppleStore.channel, null);
       SharedPreferences.setMockInitialValues({});
       await SessionManager.instance.init();
@@ -262,5 +264,85 @@ void main() {
     expect(find.textContaining('中国大陆地区 Apple 账户'), findsNothing);
     expect(find.text('XConnect Plus'), findsOneWidget);
     expect(find.textContaining('立即订阅'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Already-finished active entitlement syncs silently and resume rechecks storefront from CHN to USA',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'session.baseUrl': SessionManager.defaultWorkspaceEndpoint,
+      'session.token': 'test-token',
+      'session.username': 'tester@example.com',
+    });
+    await SessionManager.instance.init();
+    var storefront = 'CHN';
+    final calls = <String>[];
+    final httpCalls = <String>[];
+    var syncedCount = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AppleStore.channel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'storefront':
+          return storefront;
+        case 'unfinished':
+          return [
+            {
+              'id': 'tx-active-1',
+              'jws': 'active.payload.sig',
+              'alreadyFinished': 'true',
+            }
+          ];
+        case 'finish':
+          fail('alreadyFinished entitlement must not invoke finish');
+        case 'products':
+          return [
+            {
+              'id': _plusProductId,
+              'name': 'XConnect Plus',
+              'price': '\$5.99',
+              'description': '60 GB monthly',
+              'active': 'true',
+              'foreignBound': 'false',
+            }
+          ];
+        default:
+          return null;
+      }
+    });
+    addTearDown(() async {
+      ApplePlans.resetReconciledCacheForTesting();
+      messenger.setMockMethodCallHandler(AppleStore.channel, null);
+      SharedPreferences.setMockInitialValues({});
+      await SessionManager.instance.init();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        ApplePlans(
+          client: _mockAppleBackend(httpCalls),
+          onSynced: () => syncedCount++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+        httpCalls.where((c) => c == 'POST /api/account/apple/sync').length, 1);
+    expect(syncedCount, 1);
+    expect(find.textContaining('购买已同步'), findsNothing);
+    expect(find.textContaining('中国大陆地区 Apple 账户'), findsOneWidget);
+
+    // Simulate user switching App Store to Global (USA) in Settings and returning.
+    storefront = 'USA';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('中国大陆地区 Apple 账户'), findsNothing);
+    expect(find.text('XConnect Plus'), findsOneWidget);
+    // Already-finished tx was already reconciled, so no duplicate sync POST.
+    expect(
+        httpCalls.where((c) => c == 'POST /api/account/apple/sync').length, 1);
   });
 }

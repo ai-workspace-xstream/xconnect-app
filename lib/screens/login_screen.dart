@@ -813,15 +813,16 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 16),
 
               if (Platform.isIOS &&
-                  _sessionManager.baseUrl.value ==
-                      SessionManager.defaultWorkspaceEndpoint) ...[
+                  SessionManager.isDefaultWorkspaceEndpoint(
+                    _sessionManager.baseUrl.value,
+                  )) ...[
                 ApplePlans(
                   key: ValueKey(
                     '${_sessionManager.currentUser.value}:${_sessionManager.sessionToken?.hashCode ?? 0}',
                   ),
                   onSynced: () {
                     _refreshUsage();
-                    unawaited(_syncService.syncNow());
+                    unawaited(_syncService.syncNow(forceRefresh: true));
                   },
                   onReauthenticate: _reauthenticate,
                 ),

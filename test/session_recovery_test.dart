@@ -110,4 +110,67 @@ void main() {
             .getString('session.refreshToken'),
         isNull);
   });
+
+  test('normalizes accounts.svc.plus variants to canonical https endpoint', () {
+    expect(
+      SessionManager.normalizeWorkspaceEndpoint('http://accounts.svc.plus/'),
+      'https://accounts.svc.plus',
+    );
+    expect(
+      SessionManager.normalizeWorkspaceEndpoint('ACCOUNTS.SVC.PLUS'),
+      'https://accounts.svc.plus',
+    );
+    expect(
+      SessionManager.isDefaultWorkspaceEndpoint('http://accounts.svc.plus/'),
+      isTrue,
+    );
+    expect(
+      SessionManager.normalizeWorkspaceEndpoint(
+          'https://accounts.svc.plus:8443'),
+      'https://accounts.svc.plus:8443',
+    );
+    expect(
+      SessionManager.isDefaultWorkspaceEndpoint('https://other.example'),
+      isFalse,
+    );
+  });
+
+  test('sendWithSessionRecovery refreshes expired bearer and retries POST body',
+      () async {
+    await init(refresh: 'saved-refresh');
+    final postUri =
+        Uri.parse('https://accounts.example/api/account/apple/sync');
+    final headers = <String, String>{'Authorization': 'Bearer expired-token'};
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add('${request.method} ${request.url.path}');
+      if (request.url.path == '/api/auth/token/refresh') {
+        expect(jsonDecode(request.body), {'refresh_token': 'saved-refresh'});
+        return http.Response('{"access_token":"renewed-post"}', 200);
+      }
+      expect(jsonDecode(request.body), {'signedTransactionInfo': 'a.b.c'});
+      return http.Response(
+        '{"ok":true}',
+        request.headers['Authorization'] == 'Bearer renewed-post' ? 200 : 401,
+      );
+    });
+    final res = await session.sendWithSessionRecovery(
+      client,
+      (reqHeaders) {
+        final req = http.Request('POST', postUri)..headers.addAll(reqHeaders);
+        req.headers['Content-Type'] = 'application/json';
+        req.body = jsonEncode({'signedTransactionInfo': 'a.b.c'});
+        return req;
+      },
+      headers,
+    );
+    expect(res.statusCode, 200);
+    expect(requests, [
+      'POST /api/account/apple/sync',
+      'POST /api/auth/token/refresh',
+      'POST /api/account/apple/sync',
+    ]);
+    expect(headers['Authorization'], 'Bearer renewed-post');
+    expect(session.sessionToken, 'renewed-post');
+  });
 }

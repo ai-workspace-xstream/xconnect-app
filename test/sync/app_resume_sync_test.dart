@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -132,4 +133,78 @@ void main() {
     await session.logout();
     expect(await sync.syncOnAppResume(), isFalse);
   });
+
+  test(
+    'syncNow(forceRefresh: true) clears cache, triggers server refresh, and queues follow-up sync when in flight',
+    () async {
+      final firstAccessStarted = Completer<void>();
+      final releaseFirstAccess = Completer<void>();
+      var accessCalls = 0;
+      var refreshCalls = 0;
+      sync.client = MockClient((request) async {
+        if (request.url.path.endsWith('/subscriptions/refresh')) {
+          expect(request.method, 'POST');
+          refreshCalls++;
+          return http.Response('{"ok":true}', 200);
+        }
+        if (request.url.path.endsWith('/network-access')) {
+          accessCalls++;
+          if (accessCalls == 1) {
+            firstAccessStarted.complete();
+            await releaseFirstAccess.future;
+          }
+          return http.Response(
+            jsonEncode({
+              'accountId': 'account-a',
+              'mode': 'personal',
+              'allowed': true,
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/usage/summary')) {
+          return http.Response(
+            jsonEncode({
+              'accountUuid': 'account-a',
+              'totalBytes': 1024,
+              'usedBytes': 1024,
+              'includedQuotaBytes': 32212254720,
+              'remainingIncludedQuota': 32212253696,
+              'networkAccessState': 'active',
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/nodes')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': 'node-a',
+                'name': 'Node A',
+                'vless_uri':
+                    'vless://11111111-1111-4111-8111-111111111111@node-a.example.com:443?type=xhttp#NodeA',
+              },
+            ]),
+            200,
+          );
+        }
+        return http.Response('', 404);
+      });
+
+      final inFlight = sync.syncNow();
+      await firstAccessStarted.future;
+
+      final forced = await sync.syncNow(forceRefresh: true);
+      expect(forced.success, isFalse);
+      expect(refreshCalls, 1);
+
+      releaseFirstAccess.complete();
+      await inFlight;
+      // Give the queued unawaited follow-up sync a chance to run and finish.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(accessCalls, 2);
+      expect(refreshCalls, 1);
+    },
+  );
 }
