@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add iOS Global Apple Account switching using an ephemeral `ASWebAuthenticationSession` under Other sign-in options and immediately after native Apple sign-in failure, with non-sensitive native error-code logging.
+
 - Add native Google Sign-In on Android via Credential Manager (`androidx.credentials` + `googleid`) with fallback to browser OAuth when unavailable.
 
 - Enable all four sign-in methods (Apple Global, Google, GitHub, and email/username) in-app on Android via custom-scheme OAuth callback and on Desktop via RFC 8252 loopback OAuth with email OTP verification.
