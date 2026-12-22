@@ -1,5 +1,9 @@
 # Unreleased
 
+## 1.2.1+38
+
+- Simplify Apple sign-in button labels to "Sign in with Apple (Global)" / "使用 Apple 登录（国际版）" and remove the region notice caption under login buttons.
+
 - Add iOS Global Apple Account switching using an ephemeral `ASWebAuthenticationSession` under Other sign-in options and immediately after native Apple sign-in failure, with non-sensitive native error-code logging.
 
 - Add native Google Sign-In on Android via Credential Manager (`androidx.credentials` + `googleid`) with fallback to browser OAuth when unavailable.

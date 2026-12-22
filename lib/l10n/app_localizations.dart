@@ -7,11 +7,10 @@ class AppLocalizations {
   static const _localizedValues = <String, Map<String, String>>{
     'en': {
       'authMore': 'Other sign-in options',
-      'authApple': 'Sign in with Apple',
-      'authAppleSwitch': 'Use another Global Apple Account',
+      'authApple': 'Sign in with Apple (Global)',
+      'authAppleSwitch': 'Sign in with Apple (Global)',
       'authAppleNativeFailed':
-          'This device’s Apple Account could not sign in (for example, a Mainland China account). Use another non-Mainland China (Global) Apple Account below.',
-      'authNotice': 'For Apple Accounts outside mainland China only',
+          'This device’s Apple Account could not sign in. Tap below to sign in with Apple (Global).',
       'authEmail': 'Email or username',
       'authWeb': 'Register by email',
       'authGuest': 'Import configuration',
@@ -762,11 +761,9 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
     },
     'zh': {
       'authMore': '其他登录方式',
-      'authApple': '使用 Apple 登录',
-      'authAppleSwitch': '切换其他国际版 Apple 账户登录',
-      'authAppleNativeFailed':
-          '当前本机 Apple 账户无法完成登录（如为中国大陆账户），请在下方切换使用其他非中国大陆（国际版）Apple 账户登录。',
-      'authNotice': '仅支持非中国大陆地区的 Apple 账户',
+      'authApple': '使用 Apple 登录（国际版）',
+      'authAppleSwitch': '使用 Apple 登录（国际版）',
+      'authAppleNativeFailed': '当前本机 Apple 账户无法完成登录，请点击下方使用 Apple 登录（国际版）。',
       'authEmail': '邮箱或用户名登录',
       'authWeb': '用邮箱注册',
       'authGuest': '导入自建配置',

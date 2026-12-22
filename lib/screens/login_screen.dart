@@ -496,12 +496,6 @@ class _LoginScreenState extends State<LoginScreen> {
           () => _runDesktopOAuth(() => _handleDesktopOAuth('apple')),
           const Icon(Icons.apple, size: 20),
         ),
-        const SizedBox(height: 6),
-        Text(
-          t('authNotice'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
         const SizedBox(height: 12),
         oauthButton(
           'authGoogleApp',
