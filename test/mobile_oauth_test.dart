@@ -88,11 +88,54 @@ void main() {
                 onWeb: (_) => fail('unexpected browser'),
                 onImport: () => imported = true))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Import without signing in'));
+    await tester.tap(find.text('Import configuration'));
     expect(imported, isTrue);
     await tester.tap(find.text('Other sign-in options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Email or username'));
     expect(email, isTrue);
+  });
+
+  testWidgets('Android Other sign-in options shows Apple web-only login',
+      (tester) async {
+    String? webProvider;
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        localizationsDelegates: const [AppLocalizations.delegate],
+        home: Scaffold(
+            body: MobileLogin(
+                onEmail: () {},
+                onRegister: () {},
+                onLogin: (_) => fail('unexpected session'),
+                onWeb: (provider) => webProvider = provider,
+                onImport: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other sign-in options'));
+    await tester.pumpAndSettle();
+    final appleWeb = find.text('Apple (Global, web only)');
+    expect(appleWeb, findsOneWidget);
+    expect(find.text('For Apple Accounts outside mainland China only'),
+        findsOneWidget);
+    await tester.ensureVisible(appleWeb);
+    await tester.tap(appleWeb);
+    expect(webProvider, 'apple');
+  });
+
+  testWidgets('iOS Other sign-in options hides Apple web-only login',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        localizationsDelegates: const [AppLocalizations.delegate],
+        home: Scaffold(
+            body: MobileLogin(
+                onEmail: () {},
+                onRegister: () {},
+                onLogin: (_) => fail('unexpected session'),
+                onWeb: (_) => fail('unexpected browser'),
+                onImport: () {}))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other sign-in options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apple (Global, web only)'), findsNothing);
   });
 }
