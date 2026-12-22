@@ -215,6 +215,13 @@ class DesktopSyncService {
         if (access['allowed'] == false) {
           // A denial without an explicit enforcement reason is not authority
           // to withdraw cached configurations.
+          final reason = access['reason'];
+          final detail =
+              reason is String && reason.trim().isNotEmpty ? ' ($reason)' : '';
+          addAppLog(
+            '连接器访问策略拒绝同步: allowed=false$detail',
+            level: LogLevel.warning,
+          );
           return _syncUnavailable(generation);
         }
         owner =
@@ -222,6 +229,10 @@ class DesktopSyncService {
         await policy.apply(access, owner);
         purgeOwner = owner;
       } else if (accessResponse.statusCode == 403) {
+        addAppLog(
+          '连接器访问策略拒绝同步: HTTP 403',
+          level: LogLevel.warning,
+        );
         return _syncUnavailable(generation);
       } else {
         // A transient service/network failure must not erase the last local

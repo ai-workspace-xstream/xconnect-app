@@ -588,16 +588,16 @@ class AppLocalizations {
       'renewHelp':
           'Your subscription has expired, so real-time sync is unavailable. Renew your plan, then sync your connections.',
       'renewBrowser':
-          'Manage or restore your subscription on the Account page or in Apple Subscriptions, then sync your connections.',
+          'Your account subscription has expired, so real-time sync is unavailable. Confirm or restore an active subscription, then sync your connections.',
       'syncUnavailablePlanHint':
           'Retry sync. If your plan has expired, renew it in the subscription panel and sync again.',
       'syncUnavailableBrowserHint':
-          'Retry sync. Check your subscription or restore purchases on the Account page, or manage it in Apple Subscriptions.',
+          'Retry sync. Effective subscription status is synced from the workspace server; if you subscribed in-app, you can also check or restore purchases on the Account page.',
       'accountUnavailableTitle': 'Traffic allowance unavailable',
       'accountUnavailablePanelDesc':
           'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Visit the subscription panel to check or manage your plan.',
       'accountUnavailableInfoDesc':
-          'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Check your plan, subscribe, or restore purchases on the Account page, or manage it in Apple Subscriptions.',
+          'Your workspace service is currently unavailable because your traffic allowance is exhausted or paused. Check your synced subscription status on the Account page, or restore in-app purchases if applicable.',
       'accountOpenSubscriptionPanel': 'Open Subscription Panel',
       'accountDeletionBody':
           'Submitting a deletion request disables access to this account and signs you out. Your request will be pending while it is processed. Connection configurations saved on this device are kept.',
@@ -1258,14 +1258,15 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'expiredStatus': '订阅已到期',
       'renewPlan': '前往续订',
       'renewHelp': '订阅到期后，实时同步暂不可用。请续订后在连接器中重新同步节点。',
-      'renewBrowser': '请在「账号」页面或 Apple「订阅」中管理或恢复订阅，完成后重新同步连接。',
+      'renewBrowser': '当前账号订阅已到期，实时同步暂不可用。请确认或恢复有效订阅后重新同步连接。',
       'syncUnavailablePlanHint': '请重试同步。如订阅已到期，请前往订阅管理续订后重新同步。',
-      'syncUnavailableBrowserHint': '请重试同步。可在「账号」页面查看订阅或恢复购买，或在 Apple「订阅」中管理。',
+      'syncUnavailableBrowserHint':
+          '请重试同步。最终订阅与授权状态以服务端同步为准；如为应用内订阅，也可在「账号」页面查看或恢复购买。',
       'accountUnavailableTitle': '流量额度不可用',
       'accountUnavailablePanelDesc':
           '由于流量额度已用尽或暂停，工作区服务暂不可用。请前往订阅管理页面查看或处理您的订阅状态。',
       'accountUnavailableInfoDesc':
-          '由于流量额度已用尽或暂停，工作区服务暂不可用。请在「账号」页面查看、订阅或恢复购买，或在 Apple「订阅」中管理。',
+          '由于流量额度已用尽或暂停，工作区服务暂不可用。请在「账号」页面核对服务端同步的订阅状态；如为应用内订阅，也可尝试恢复购买。',
       'accountOpenSubscriptionPanel': '前往订阅管理',
       'accountDeletionBody':
           '提交删除申请后，此账号将无法访问，你将退出登录。申请将在处理期间显示为待处理。本机已保存的连接配置会保留。',

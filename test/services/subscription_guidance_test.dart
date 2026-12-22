@@ -44,6 +44,12 @@ void main() {
           isNot(contains('xconnect.svc.plus/panel/subscription')),
           reason: '${locale.languageCode}.$key must not contain web panel URL',
         );
+        expect(
+          value,
+          isNot(contains('Apple')),
+          reason:
+              '${locale.languageCode}.$key must not assume subscription came from Apple',
+        );
       }
       final deletionNotice = l10n.get('accountDeletionAppleSubscriptionNotice');
       expect(
