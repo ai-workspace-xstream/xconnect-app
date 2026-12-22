@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +13,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+    private var pendingBrowserSignIn: MethodChannel.Result? = null
+    private var browserSignInLaunched = false
+
+    companion object {
+        private val ALLOWED_OAUTH_PATHS = listOf(
+            "/api/auth/oauth/mobile/google",
+            "/api/auth/oauth/mobile/github",
+            "/api/auth/oauth/mobile/apple",
+        )
+    }
+
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) PacketTunnelController.refreshVpnNotification(this)
@@ -57,6 +69,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "getVpnConsentState" ->
                     result.success(PacketTunnelController.vpnConsentState(this))
                 "openVpnSettings" -> result.success(openVpnSettings())
+                "browserSignIn" -> startBrowserSignIn(call.arguments as? String, result)
                 "startNodeService", "stopNodeService", "performAction" -> result.success("Android not supported")
                 "checkNodeStatus" -> result.success(false)
                 else -> result.notImplemented()
@@ -73,6 +86,76 @@ class MainActivity : FlutterFragmentActivity() {
         if (preferences.getBoolean("vpn_notification_permission_requested", false)) return
         preferences.edit().putBoolean("vpn_notification_permission_requested", true).apply()
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun startBrowserSignIn(rawUrl: String?, result: MethodChannel.Result) {
+        if (rawUrl.isNullOrEmpty() || pendingBrowserSignIn != null) {
+            result.error("browser_failed", null, null)
+            return
+        }
+        val uri = try {
+            Uri.parse(rawUrl)
+        } catch (_: Throwable) {
+            result.error("browser_failed", null, null)
+            return
+        }
+        if (uri.scheme != "https" ||
+            uri.host != "accounts.svc.plus" ||
+            uri.userInfo != null ||
+            uri.port != -1 ||
+            uri.path !in ALLOWED_OAUTH_PATHS
+        ) {
+            result.error("browser_failed", null, null)
+            return
+        }
+        pendingBrowserSignIn = result
+        browserSignInLaunched = true
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Throwable) {
+            pendingBrowserSignIn = null
+            browserSignInLaunched = false
+            result.error("browser_failed", null, null)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val data = intent.data
+        if (intent.action == Intent.ACTION_VIEW &&
+            data != null &&
+            data.scheme == "plus.svc.xconnect.auth" &&
+            data.host == "oauth" &&
+            data.path == "/callback"
+        ) {
+            val pending = pendingBrowserSignIn
+            pendingBrowserSignIn = null
+            browserSignInLaunched = false
+            pending?.success(data.toString())
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (browserSignInLaunched && pendingBrowserSignIn != null) {
+            window.decorView.post {
+                if (browserSignInLaunched && pendingBrowserSignIn != null) {
+                    val pending = pendingBrowserSignIn
+                    pendingBrowserSignIn = null
+                    browserSignInLaunched = false
+                    pending?.success(null)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        val pending = pendingBrowserSignIn
+        pendingBrowserSignIn = null
+        browserSignInLaunched = false
+        pending?.success(null)
+        super.onDestroy()
     }
 
     private fun openVpnSettings(): String {

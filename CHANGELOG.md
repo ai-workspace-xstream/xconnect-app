@@ -1,5 +1,7 @@
 # Unreleased
 
+- Enable all four sign-in methods (Apple Global, Google, GitHub, and email/username) in-app on Android via custom-scheme OAuth callback and on Desktop via RFC 8252 loopback OAuth with email OTP verification.
+
 - Add Apple (Global, web only) sign-in option under Other sign-in options on Android.
 
 - Refine registration and self-hosted import links on the mobile connector screen.

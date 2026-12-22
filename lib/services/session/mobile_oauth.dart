@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'dart:convert';
@@ -22,8 +24,9 @@ class MobileOAuth {
   }
 
   Future<Map<String, dynamic>?> browser(
-      String provider, Future<String?> Function(Uri) open) async {
-    if (!{'google', 'github'}.contains(provider)) {
+      String provider, Future<String?> Function(Uri) open,
+      {int? loopbackPort}) async {
+    if (!{'google', 'github', 'apple'}.contains(provider)) {
       throw const AuthFailure('authUnavailable');
     }
     final path = '/api/auth/oauth/mobile/$provider';
@@ -34,8 +37,11 @@ class MobileOAuth {
         .send(check)
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 10));
+    final body = jsonDecode(ready.body);
     if (ready.statusCode != 200 ||
-        jsonDecode(ready.body)['mobileOAuth'] != 'S256') {
+        body is! Map ||
+        body['mobileOAuth'] != 'S256' ||
+        (loopbackPort != null && body['loopback'] != true)) {
       throw const AuthFailure('authUnavailable');
     }
     final random = Random.secure();
@@ -45,16 +51,24 @@ class MobileOAuth {
     final verifier = key();
     final state = key();
     final digest = await Sha256().hash(utf8.encode(verifier));
-    final callback = await open(Uri.https('accounts.svc.plus', path, {
+    final query = <String, String>{
       'state': state,
       'code_challenge_method': 'S256',
-      'code_challenge': base64Url.encode(digest.bytes).replaceAll('=', '')
-    }));
+      'code_challenge': base64Url.encode(digest.bytes).replaceAll('=', ''),
+      if (loopbackPort != null) 'redirect_port': '$loopbackPort',
+    };
+    final callback = await open(Uri.https('accounts.svc.plus', path, query));
     if (callback == null) return null;
     final uri = Uri.parse(callback);
-    if (uri.scheme != 'plus.svc.xconnect.auth' ||
-        uri.authority != 'oauth' ||
-        uri.path != '/callback' ||
+    final validTarget = loopbackPort != null
+        ? uri.scheme == 'http' &&
+            uri.host == '127.0.0.1' &&
+            uri.port == loopbackPort &&
+            uri.path == '/oauth/callback'
+        : uri.scheme == 'plus.svc.xconnect.auth' &&
+            uri.authority == 'oauth' &&
+            uri.path == '/callback';
+    if (!validTarget ||
         uri.hasFragment ||
         uri.queryParameters['state'] != state ||
         uri.queryParametersAll.values.any((v) => v.length != 1)) {
@@ -67,6 +81,74 @@ class MobileOAuth {
     }
     return _accept(await _post('token/exchange', {'exchange_code': code},
         verifier: verifier));
+  }
+
+  Future<Map<String, dynamic>?> desktop(
+      String provider, Future<bool> Function(Uri) launch) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    try {
+      return await browser(
+        provider,
+        (startUri) async {
+          final callback = Completer<String?>();
+          final subscription = server.listen(
+            (request) async {
+              if (request.method != 'GET' ||
+                  request.uri.path != '/oauth/callback') {
+                request.response
+                  ..statusCode = HttpStatus.notFound
+                  ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+                  ..headers.set('X-Content-Type-Options', 'nosniff');
+                await request.response.close();
+                return;
+              }
+              final callbackUri = Uri(
+                scheme: 'http',
+                host: '127.0.0.1',
+                port: server.port,
+                path: request.uri.path,
+                query: request.uri.hasQuery ? request.uri.query : null,
+              );
+              request.response
+                ..statusCode = HttpStatus.ok
+                ..headers.contentType = ContentType.html
+                ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+                ..headers.set('X-Content-Type-Options', 'nosniff')
+                ..write(
+                  '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                  '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                  '<title>XConnect</title></head>'
+                  '<body style="font-family:system-ui,sans-serif;text-align:center;padding:48px">'
+                  '<h1>Sign-in complete</h1>'
+                  '<p>You can return to XConnect.</p>'
+                  '</body></html>',
+                );
+              await request.response.close();
+              if (!callback.isCompleted) {
+                callback.complete(callbackUri.toString());
+              }
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!callback.isCompleted) {
+                callback.completeError(error, stackTrace);
+              }
+            },
+          );
+          try {
+            final launched = await launch(startUri);
+            if (!launched) {
+              throw const AuthFailure('connectorLoginFailed');
+            }
+            return await callback.future.timeout(const Duration(minutes: 5));
+          } finally {
+            await subscription.cancel();
+          }
+        },
+        loopbackPort: server.port,
+      );
+    } finally {
+      await server.close(force: true);
+    }
   }
 
   Map<String, dynamic> _accept(Map<String, dynamic> data) {
