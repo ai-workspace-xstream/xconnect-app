@@ -175,9 +175,6 @@ private final class AppleStore {
       @unknown default: throw Failure.invalid
       }
     case "restore", "unfinished":
-      if call.method == "restore", isMainlandChinaStorefront(await currentStorefrontCode()) {
-        return "chinaStorefront"
-      }
       var rows = [String: [String: String]]()
       var foreignEntitlement = false
       if call.method == "restore" {

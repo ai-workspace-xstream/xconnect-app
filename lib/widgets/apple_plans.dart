@@ -13,17 +13,20 @@ class ApplePlans extends StatefulWidget {
     super.key,
     required this.onSynced,
     this.onReauthenticate,
+    this.client,
   });
 
   final VoidCallback onSynced;
   final VoidCallback? onReauthenticate;
+  final http.Client? client;
 
   @override
   State<ApplePlans> createState() => _ApplePlansState();
 }
 
 class _ApplePlansState extends State<ApplePlans> {
-  final client = http.Client();
+  late final http.Client client;
+  late final bool _ownsClient;
   bool busy = false, queued = false, _expanded = true, _chinaStorefront = false;
   String? message, token, selectedId;
   List<Map<String, String>> items = [];
@@ -31,6 +34,8 @@ class _ApplePlansState extends State<ApplePlans> {
   @override
   void initState() {
     super.initState();
+    _ownsClient = widget.client == null;
+    client = widget.client ?? http.Client();
     AppleStore.channel.setMethodCallHandler((call) async {
       if (call.method == 'updated') {
         await run('unfinished');
@@ -44,7 +49,7 @@ class _ApplePlansState extends State<ApplePlans> {
   @override
   void dispose() {
     AppleStore.channel.setMethodCallHandler(null);
-    client.close();
+    if (_ownsClient) client.close();
     super.dispose();
   }
 
@@ -92,14 +97,14 @@ class _ApplePlansState extends State<ApplePlans> {
       }
       final storefront = await AppleStore.currentStorefront();
       if (!mounted) return;
-      if (AppleStore.isMainlandChinaStorefront(storefront)) {
-        _chinaStorefront = true;
+      final isChina = AppleStore.isMainlandChinaStorefront(storefront);
+      _chinaStorefront = isChina;
+      if (isChina && action == 'purchase') {
         items = [];
         selectedId = null;
         message = 'appleChinaStorefront';
         return;
       }
-      _chinaStorefront = false;
       final store =
           AppleStore(client, session.buildEndpoint('/api/account/apple/'), {
         if (bearer.isNotEmpty) 'Authorization': 'Bearer $bearer',
@@ -114,7 +119,7 @@ class _ApplePlansState extends State<ApplePlans> {
       if (!mounted) return;
       if (status == 'appleDone') {
         widget.onSynced();
-        if (!loading) {
+        if (!loading && !isChina) {
           final refreshed = await store.products(args);
           if (!mounted) return;
           items = refreshed;
@@ -131,18 +136,26 @@ class _ApplePlansState extends State<ApplePlans> {
       if (status != 'appleEmpty' || action == 'restore') message = status;
       if (loading) {
         token = args['token'] as String;
-        items = await store.products(args);
-        if (items.isEmpty) {
-          message ??= 'appleError';
+        if (isChina) {
+          items = [];
+          selectedId = null;
+          if (status == 'appleEmpty') {
+            message = 'appleChinaStorefront';
+          }
         } else {
-          selectedId = (selectedId != null &&
-                  items.any((item) => item['id'] == selectedId))
-              ? selectedId
-              : _defaultSelection(items);
-          if (items.any((item) => item['foreignBound'] == 'true') &&
-              !items.any((item) => item['active'] == 'true') &&
-              message == null) {
-            message = 'appleAccountMismatch';
+          items = await store.products(args);
+          if (items.isEmpty) {
+            message ??= 'appleError';
+          } else {
+            selectedId = (selectedId != null &&
+                    items.any((item) => item['id'] == selectedId))
+                ? selectedId
+                : _defaultSelection(items);
+            if (items.any((item) => item['foreignBound'] == 'true') &&
+                !items.any((item) => item['active'] == 'true') &&
+                message == null) {
+              message = 'appleAccountMismatch';
+            }
           }
         }
       }
@@ -475,6 +488,11 @@ class _ApplePlansState extends State<ApplePlans> {
                         ],
                       ] else if (_chinaStorefront) ...[
                         _buildStatusBanner(context, 'appleChinaStorefront'),
+                        if (message != null &&
+                            message != 'appleChinaStorefront') ...[
+                          const SizedBox(height: 10),
+                          _buildStatusBanner(context, message!),
+                        ],
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
@@ -484,7 +502,22 @@ class _ApplePlansState extends State<ApplePlans> {
                             label: Text(t('appleRecheckStorefront')),
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: busy ? null : () => run('restore'),
+                              child: Text(t('appleRestore')),
+                            ),
+                            Text('·', style: TextStyle(color: xc.mutedText)),
+                            TextButton(
+                              onPressed: _manageSubscriptions,
+                              child: Text(t('appleManage')),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
                         Text(
                           t('appleAutoRenewNotice'),
                           textAlign: TextAlign.center,
