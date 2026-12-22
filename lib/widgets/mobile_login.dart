@@ -195,7 +195,10 @@ class _MobileLoginState extends State<MobileLogin> {
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (icon != null) ...[icon, const SizedBox(width: 9)],
+                  if (icon != null) ...[
+                    SizedBox(width: 22, child: Center(child: icon)),
+                    const SizedBox(width: 10),
+                  ],
                   Flexible(
                     child: Text(t(key),
                         textAlign: TextAlign.center,
@@ -306,18 +309,15 @@ class _MobileLoginState extends State<MobileLogin> {
                           child: Text(t(sent ? 'authResend' : 'authSend'))),
                     ] else ...[
                       pill('authEmail', widget.onEmail,
-                          icon: const Icon(Icons.mail_outline, size: 20),
-                          alignStart: true),
+                          icon: const Icon(Icons.mail_outline, size: 20)),
                       const SizedBox(height: 12),
                       pill('authWeb', widget.onRegister,
                           icon: const Icon(Icons.person_add_alt_1_outlined,
-                              size: 20),
-                          alignStart: true),
+                              size: 20)),
                       if (widget.onImport != null) ...[
                         const SizedBox(height: 12),
                         pill('authGuest', widget.onImport!,
-                            icon: const Icon(Icons.add_link_rounded, size: 20),
-                            alignStart: true),
+                            icon: const Icon(Icons.add_link_rounded, size: 20)),
                       ],
                       ValueListenableBuilder<bool>(
                         valueListenable: GlobalState.experimentalOAuthEnabled,
