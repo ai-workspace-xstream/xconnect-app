@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -106,179 +105,192 @@ class _MobileLoginState extends State<MobileLogin> {
     final t = context.l10n.get;
     final cs = Theme.of(context).colorScheme;
     final pending = enrollment;
-    Widget pill(String key, VoidCallback action, [IconData? icon]) =>
-        OutlinedButton(
-            style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-                backgroundColor: cs.surface.withValues(alpha: .78),
-                foregroundColor: cs.onSurface,
-                shape: const StadiumBorder(),
-                side: BorderSide(color: cs.outlineVariant)),
-            onPressed: busy ? null : action,
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (icon != null) ...[
-                Icon(icon, size: 22),
-                const SizedBox(width: 8)
-              ],
-              Flexible(
-                  child: Text(t(key),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w600)))
-            ]));
-    Widget web(String provider) => Platform.isIOS
-        ? pill(provider == 'google' ? 'authGoogleApp' : 'authGithubApp',
-            () => run(() => browser(provider)))
-        : pill(provider == 'google' ? 'authGoogle' : 'authGithub',
-            () => widget.onWeb(provider), Icons.open_in_new);
+    final theme = Theme.of(context);
+    final isIOS = theme.platform == TargetPlatform.iOS;
+    final surface =
+        theme.brightness == Brightness.light ? Colors.white : cs.surface;
+    final isPrimary = !more && pending == null;
+
+    Widget pill(String key, VoidCallback action, {Widget? icon}) {
+      return OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          foregroundColor: cs.onSurface,
+          backgroundColor: surface,
+          shape: const StadiumBorder(),
+        ),
+        onPressed: busy ? null : action,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (icon != null) ...[icon, const SizedBox(width: 9)],
+            Flexible(
+              child: Text(t(key),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget providerButton(String provider) {
+      final google = provider == 'google';
+      return pill(
+        isIOS
+            ? (google ? 'authGoogleApp' : 'authGithubApp')
+            : (google ? 'authGoogle' : 'authGithub'),
+        () => isIOS ? run(() => browser(provider)) : widget.onWeb(provider),
+        icon: Image.asset('assets/auth/$provider.png',
+            width: 20,
+            height: 20,
+            excludeFromSemantics: true,
+            color: google ? null : cs.onSurface),
+      );
+    }
+
     return ColoredBox(
-        color: Colors.transparent,
-        child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: box.maxHeight),
-                    child: Center(
-                        child: Container(
-                            constraints: BoxConstraints(
-                                maxWidth: 468, minHeight: box.maxHeight),
-                            padding: const EdgeInsets.all(24),
-                            child: IntrinsicHeight(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                  if (more || pending != null)
-                                    Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: IconButton(
-                                            tooltip: t('authBack'),
-                                            onPressed: busy
-                                                ? null
-                                                : () => setState(() {
-                                                      more = false;
-                                                      enrollment = null;
-                                                      code.clear();
-                                                      sent = false;
-                                                      error = null;
-                                                    }),
-                                            icon:
-                                                const Icon(Icons.arrow_back))),
-                                  const Spacer(),
-                                  Center(
-                                      child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(17),
-                                          child: Image.asset('assets/logo.png',
-                                              width: 68, height: 68))),
-                                  const SizedBox(height: 14),
-                                  Text(
-                                      pending != null
-                                          ? t('authVerify')
-                                          : more
-                                              ? t('authSignIn')
-                                              : 'XConnect',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontSize: 30,
-                                          fontWeight: FontWeight.w700,
-                                          color: cs.onSurface,
-                                          letterSpacing: -0.8)),
-                                  const SizedBox(height: 22),
-                                  const Spacer(),
-                                  if (pending != null) ...[
-                                    Text(pending.email!,
-                                        textAlign: TextAlign.center),
-                                    const SizedBox(height: 16),
-                                    TextField(
-                                        controller: code,
-                                        enabled: !busy,
-                                        keyboardType: TextInputType.number,
-                                        autofillHints: const [
-                                          AutofillHints.oneTimeCode
-                                        ],
-                                        inputFormatters: [
-                                          FilteringTextInputFormatter
-                                              .digitsOnly,
-                                          LengthLimitingTextInputFormatter(6)
-                                        ],
-                                        decoration: InputDecoration(
-                                            labelText: t('authCode')),
-                                        onSubmitted: (_) => run(verify)),
-                                    const SizedBox(height: 12),
-                                    pill('authVerify', () => run(verify)),
-                                    TextButton(
-                                        onPressed:
-                                            busy ? null : () => run(send),
-                                        child: Text(t(
-                                            sent ? 'authResend' : 'authSend')))
-                                  ] else if (more) ...[
-                                    web('google'),
-                                    const SizedBox(height: 12),
-                                    web('github'),
-                                    const SizedBox(height: 12),
-                                    pill('authEmail', widget.onEmail,
-                                        Icons.mail_outline),
-                                  ] else ...[
-                                    if (Platform.isIOS) ...[
-                                      pill('authApple', () => run(apple),
-                                          Icons.apple),
-                                      const SizedBox(height: 8),
-                                      Text(t('authNotice'),
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontSize: 13,
-                                              color: cs.onSurfaceVariant)),
-                                    ] else
-                                      web('google'),
-                                    Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 14),
-                                        child: Row(children: [
-                                          const Expanded(child: Divider()),
-                                          Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 14),
-                                              child: Text(t('authOr'))),
-                                          const Expanded(child: Divider())
-                                        ])),
-                                    pill('authMore',
-                                        () => setState(() => more = true)),
-                                  ],
-                                  if (busy)
-                                    const Center(
-                                        child: Padding(
-                                            padding: EdgeInsets.all(8),
-                                            child: CircularProgressIndicator
-                                                .adaptive())),
-                                  if (error != null)
-                                    Text(t(error!),
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(color: cs.error)),
-                                  if (pending == null) ...[
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                        alignment: WrapAlignment.center,
-                                        children: [
-                                          TextButton.icon(
-                                              onPressed: busy
-                                                  ? null
-                                                  : widget.onRegister,
-                                              icon: const Icon(
-                                                  Icons.open_in_new,
-                                                  size: 15),
-                                              label: Text(t('authWeb'))),
-                                          TextButton(
-                                              onPressed:
-                                                  busy ? null : widget.onImport,
-                                              child: Text(t('authGuest'))),
-                                        ]),
-                                    Text(t('authConsent'),
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: cs.onSurfaceVariant))
-                                  ]
-                                ]))))))));
+      color: surface,
+      child: LayoutBuilder(builder: (context, box) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                minHeight: (box.maxHeight - 48).clamp(0.0, double.infinity)),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isPrimary)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: IconButton(
+                          tooltip: t('authBack'),
+                          onPressed: busy
+                              ? null
+                              : () => setState(() {
+                                    more = false;
+                                    enrollment = null;
+                                    code.clear();
+                                    sent = false;
+                                    error = null;
+                                  }),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                      )
+                    else ...[
+                      Center(
+                          child: Image.asset('assets/logo.png',
+                              width: 48,
+                              height: 48,
+                              excludeFromSemantics: true)),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      pending != null
+                          ? t('authVerify')
+                          : more
+                              ? t('authSignIn')
+                              : 'XConnect',
+                      textAlign: TextAlign.center,
+                      style:
+                          theme.textTheme.headlineSmall?.copyWith(fontSize: 26),
+                    ),
+                    const SizedBox(height: 24),
+                    if (pending != null) ...[
+                      Text(pending.email!, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: code,
+                        enabled: !busy,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        decoration: InputDecoration(labelText: t('authCode')),
+                        onSubmitted: (_) => run(verify),
+                      ),
+                      const SizedBox(height: 12),
+                      pill('authVerify', () => run(verify)),
+                      TextButton(
+                          onPressed: busy ? null : () => run(send),
+                          child: Text(t(sent ? 'authResend' : 'authSend'))),
+                    ] else if (more) ...[
+                      providerButton('google'),
+                      const SizedBox(height: 12),
+                      providerButton('github'),
+                      const SizedBox(height: 12),
+                      pill('authEmail', widget.onEmail,
+                          icon: const Icon(Icons.mail_outline, size: 20)),
+                    ] else ...[
+                      if (isIOS) ...[
+                        pill('authApple', () => run(apple),
+                            icon: const Icon(Icons.apple, size: 20)),
+                        const SizedBox(height: 8),
+                        Text(t('authNotice'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall),
+                      ] else
+                        providerButton('google'),
+                      const SizedBox(height: 12),
+                      pill('authMore', () => setState(() => more = true)),
+                    ],
+                    if (busy)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child:
+                            Center(child: CircularProgressIndicator.adaptive()),
+                      ),
+                    if (error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(t(error!),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: cs.error)),
+                        ),
+                      ),
+                    if (pending == null) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            onPressed: busy ? null : widget.onRegister,
+                            style: TextButton.styleFrom(
+                                foregroundColor: cs.onSurface),
+                            iconAlignment: IconAlignment.end,
+                            icon: const Icon(Icons.open_in_new, size: 15),
+                            label: Text(t('authWeb')),
+                          ),
+                          TextButton(
+                            onPressed: busy ? null : widget.onImport,
+                            style: TextButton.styleFrom(
+                                foregroundColor: cs.onSurface),
+                            child: Text(t('authGuest')),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(t('authConsent'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(fontSize: 12)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
   }
 }
