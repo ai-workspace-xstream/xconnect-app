@@ -1,5 +1,7 @@
 # Unreleased
 
+- Simplify the mobile Connectors sign-in layout and keep account, registration, and guest import actions available.
+
 ## 1.2.1+35
 
 - Use Connectors as the mobile configuration import entry point.

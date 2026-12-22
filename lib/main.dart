@@ -720,6 +720,9 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         final frame = Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
+            systemOverlayStyle: Theme.of(context).brightness == Brightness.light
+                ? SystemUiOverlayStyle.dark
+                : SystemUiOverlayStyle.light,
             backgroundColor: Colors.transparent,
             title: Row(
               children: [
