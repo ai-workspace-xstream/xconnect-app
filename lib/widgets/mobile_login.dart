@@ -226,6 +226,15 @@ class _MobileLoginState extends State<MobileLogin> {
                       const SizedBox(height: 12),
                       providerButton('github'),
                       const SizedBox(height: 12),
+                      if (!isIOS) ...[
+                        pill('authAppleWeb', () => widget.onWeb('apple'),
+                            icon: const Icon(Icons.apple, size: 20)),
+                        const SizedBox(height: 8),
+                        Text(t('authNotice'),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 12),
+                      ],
                       pill('authEmail', widget.onEmail,
                           icon: const Icon(Icons.mail_outline, size: 20)),
                     ] else ...[
