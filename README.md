@@ -82,3 +82,10 @@ All download buttons currently point to the latest GitHub release page.
 - [ ] **M2（后端 `accounts` 先行上线）**：Schema 迁移 + `x5c` JWS 验签 + `/api/billing/apple/verify` 与 `/api/billing/apple/notifications` + Stripe 互斥与注销提醒
 - [ ] **M3（客户端 1.2.0 接入）**：开启 Xcode `In-App Purchase` Capability；实现 Swift StoreKit 2 + Pigeon 桥接、`Transaction.updates` 监听、3.1.2 合规订阅页（`XCONNECT_APPLE_IAP_ENABLED` 区分 iOS/MAS 与直装 DMG）
 - [ ] **M4（TestFlight Sandbox 验收与提审）**：跑通「购买 → 强杀补单 → 5 分钟自动续费 → 取消/到期 → 退款 → 恢复购买/防串号 → 注销提醒」，将 3 个新 IAP 商品随 1.2.0 一同提审
+
+## License
+
+`Apache-2.0 AND LicenseRef-MITNC-1.0`
+
+- Primary license: [Apache-2.0](LICENSE)
+- Supplemental addendum: [LICENSE-MITNC-1.0](LICENSE-MITNC-1.0) (NO CLAUDE License / `MITNC-1.0`, referencing <https://github.com/the-shop/mitnc>; applies to Shipyard Products original works and modifications only while preserving upstream/third-party notices).
