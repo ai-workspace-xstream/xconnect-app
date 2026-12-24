@@ -142,28 +142,33 @@ void main() {
       expect(session.baseUrl.value, isEmpty);
       expect(session.lastError.value, isNull);
 
+      const launcherChannel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final launches = <MethodCall>[];
+      messenger.setMockMethodCallHandler(launcherChannel, (call) async {
+        launches.add(call);
+        return true;
+      });
+      addTearDown(
+          () => messenger.setMockMethodCallHandler(launcherChannel, null));
+
       await tester.ensureVisible(switchToRegister);
       await tester.tap(switchToRegister);
       await tester.pumpAndSettle();
       expect(selfHost, findsOneWidget);
-      expect(connect, findsNothing);
-      expect(find.byType(TextFormField), findsNothing);
-      expect(
-        find.widgetWithText(ElevatedButton, 'Create an XConnect account'),
-        findsOneWidget,
-      );
-      expect(
-        find.byTooltip('Open XConnect registration in your browser'),
-        findsOneWidget,
-      );
-
-      final switchToLogin = find.text('Already have an account?');
-      await tester.ensureVisible(switchToLogin);
-      await tester.tap(switchToLogin);
-      await tester.pumpAndSettle();
       expect(connect, findsOneWidget);
-      expect(find.byType(ElevatedButton), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Register on Web'),
+          findsOneWidget);
       expect(find.text('https:///api/auth/login'), findsOneWidget);
+      expect(launches, hasLength(1));
+      expect(
+        Uri.parse(launches.single.arguments['url'] as String),
+        Uri.https('xconnect.svc.plus', '/register', {
+          'returnTo': '/register/complete',
+        }),
+      );
+      expect(launches.single.arguments['useSafariVC'], isFalse);
+      expect(launches.single.arguments['useWebView'], isFalse);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -208,36 +213,39 @@ void main() {
       ),
     );
     expect(providerAction, findsNothing);
-    expect(connectorButtons, findsNWidgets(3));
+    // Register on Web (guide card), View self-hosting guide, Connect Account,
+    // Need an XConnect account?
+    expect(connectorButtons, findsNWidgets(4));
+    expect(find.widgetWithText(ElevatedButton, 'Register on Web'),
+        findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'View self-hosting guide'),
+        findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Need an XConnect account?'),
+        findsOneWidget);
+
+    final registerGuide =
+        find.widgetWithText(ElevatedButton, 'Register on Web');
+    await tester.ensureVisible(registerGuide);
+    await tester.tap(registerGuide);
+    await tester.pumpAndSettle();
 
     final switchToRegister = find.text('Need an XConnect account?');
     await tester.ensureVisible(switchToRegister);
     await tester.tap(switchToRegister);
     await tester.pumpAndSettle();
-    expect(launches, isEmpty);
-    expect(providerAction, findsNothing);
-    expect(connectorButtons, findsNWidgets(3));
-    expect(find.widgetWithText(OutlinedButton, 'View self-hosting guide'),
-        findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Already have an account?'),
-        findsOneWidget);
 
-    final register =
-        find.widgetWithText(ElevatedButton, 'Create an XConnect account');
-    await tester.ensureVisible(register);
-    await tester.tap(register);
-    await tester.pumpAndSettle();
-
-    final launch = launches.single;
-    expect(launch.method, 'launch');
-    expect(
-      Uri.parse(launch.arguments['url'] as String),
-      Uri.https('xconnect.svc.plus', '/register', {
-        'returnTo': '/register/complete',
-      }),
-    );
-    expect(launch.arguments['useSafariVC'], isFalse);
-    expect(launch.arguments['useWebView'], isFalse);
+    expect(launches, hasLength(2));
+    for (final launch in launches) {
+      expect(launch.method, 'launch');
+      expect(
+        Uri.parse(launch.arguments['url'] as String),
+        Uri.https('xconnect.svc.plus', '/register', {
+          'returnTo': '/register/complete',
+        }),
+      );
+      expect(launch.arguments['useSafariVC'], isFalse);
+      expect(launch.arguments['useWebView'], isFalse);
+    }
     await tester.pumpWidget(const SizedBox());
   });
 }
