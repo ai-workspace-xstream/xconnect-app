@@ -3,6 +3,8 @@ import 'dart:async';
 import 'dart:io';
 import '../widgets/apple_plans.dart';
 import '../widgets/mobile_login.dart';
+import '../widgets/registration_guide_card.dart';
+import '../widgets/trial_countdown_card.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -143,69 +145,48 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  String _formatBytes(int value) {
-    var amount = value.toDouble();
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    var unit = 0;
-    while (amount >= 1024 && unit < units.length - 1) {
-      amount /= 1024;
-      unit++;
-    }
-    return '${amount.toStringAsFixed(unit == 0 ? 0 : 2)} ${units[unit]}';
-  }
-
   Widget _buildUsageCard(BuildContext context) {
-    final xc = context.xColors;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: xc.cardBackground,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: xc.cardBorder),
-      ),
-      child: FutureBuilder<(AccountUsageSummary, int)>(
-        future: _usage,
-        builder: (context, snapshot) {
-          final usage = snapshot.data;
-          final String value;
-          var quotaExhausted = false;
-          if (snapshot.connectionState != ConnectionState.done) {
-            value = context.l10n.get('usageLoading');
-          } else if (snapshot.hasError || usage == null) {
-            value = context.l10n.get('usageUnavailable');
-          } else {
-            final used = usage.$2;
-            final quota = usage.$1.includedQuotaBytes;
-            quotaExhausted = quota != null &&
-                quota > 0 &&
-                used >= quota &&
-                !usage.$1.unlimited;
-            value = '${_formatBytes(used)} / '
-                '${quota == null ? '—' : _formatBytes(quota)}';
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.get('usageMonthly'),
-                style: Theme.of(context).textTheme.titleSmall,
+    return FutureBuilder<(AccountUsageSummary, int)>(
+      future: _usage,
+      builder: (context, snapshot) {
+        final usage = snapshot.data;
+        final isLoading = snapshot.connectionState != ConnectionState.done;
+        final hasError = !isLoading && (snapshot.hasError || usage == null);
+        final summary = usage?.$1;
+        final used = usage?.$2 ?? 0;
+        final quota = summary?.includedQuotaBytes;
+        final trialExpired = summary != null &&
+            summary.isSandboxTrial &&
+            summary.sandboxTrial != null &&
+            summary.sandboxTrial!.isExpiredAt(summary.effectiveNow());
+        final quotaExhausted = summary != null &&
+            quota != null &&
+            quota > 0 &&
+            used >= quota &&
+            !summary.unlimited;
+        return Column(
+          children: [
+            TrialCountdownCard(
+              summary: summary,
+              usedBytes: used,
+              isLoading: isLoading,
+              hasError: hasError,
+              showExternalAction: SubscriptionGuidance.allowsExternalPanelLink,
+              onManageOrSubscribe: SubscriptionGuidance.allowsExternalPanelLink
+                  ? () => unawaited(SubscriptionGuidance.openPanel())
+                  : null,
+              onImportSelfHosted: widget.onImport,
+            ),
+            if (trialExpired || quotaExhausted) ...[
+              const SizedBox(height: 12),
+              _buildSubscriptionGuidanceBanner(
+                context,
+                expired: trialExpired,
               ),
-              const SizedBox(height: 8),
-              Text(value, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text(
-                context.l10n.get('usageServerSource'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (quotaExhausted) ...[
-                const SizedBox(height: 12),
-                _buildSubscriptionGuidanceBanner(context),
-              ],
             ],
-          );
-        },
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -812,7 +793,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 16),
 
-              if (Platform.isIOS &&
+              if (SubscriptionGuidance.usesAppleIap &&
                   SessionManager.isDefaultWorkspaceEndpoint(
                     _sessionManager.baseUrl.value,
                   )) ...[
@@ -1069,6 +1050,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (!_mobile && canSwitchMode && !isRegistration) ...[
+                          RegistrationGuideCard(
+                            onStartRegister: () =>
+                                setState(() => _registerMode = true),
+                            onImportSelfHosted: widget.onImport,
+                          ),
+                          const SizedBox(height: 20),
+                        ],
                         if (_mobile) ...[
                           if (!isMfaRequired)
                             Row(
