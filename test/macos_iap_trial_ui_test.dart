@@ -264,9 +264,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('创建账号'));
+    await tester.tap(find.text('前往网页注册'));
     await tester.tap(find.byIcon(Icons.add_link_rounded));
     expect(registered, isTrue);
     expect(imported, isTrue);
+    expect(find.textContaining('切勿绑定中国大陆区商店账号'), findsOneWidget);
+    expect(find.textContaining('accounts.svc.plus'), findsOneWidget);
   });
 }

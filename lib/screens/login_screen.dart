@@ -1053,7 +1053,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (!_mobile && canSwitchMode && !isRegistration) ...[
                           RegistrationGuideCard(
                             onStartRegister: () =>
-                                setState(() => _registerMode = true),
+                                unawaited(_openConnectorLink(_registration)),
                             onImportSelfHosted: widget.onImport,
                           ),
                           const SizedBox(height: 20),
@@ -1333,24 +1333,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onPressed: busy
                                       ? null
                                       : () {
-                                          if (_mobile) {
-                                            unawaited(_openConnectorLink(
-                                                _registration));
-                                            return;
-                                          }
-                                          FocusScope.of(context).unfocus();
-                                          _passwordController.clear();
-                                          setState(() {
-                                            _registerMode = !isRegistration;
-                                            _submissionErrorKey = null;
-                                          });
+                                          unawaited(
+                                            _openConnectorLink(_registration),
+                                          );
                                         },
                                   child: Text(
-                                    context.l10n.get(
-                                      isRegistration
-                                          ? 'connectorSwitchToLogin'
-                                          : 'connectorSwitchToRegister',
-                                    ),
+                                    context.l10n
+                                        .get('connectorSwitchToRegister'),
                                   ),
                                 ),
                               ],
