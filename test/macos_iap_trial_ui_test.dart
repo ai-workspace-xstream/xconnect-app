@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:xconnect/l10n/app_localizations.dart';
 import 'package:xconnect/services/account_usage_service.dart';
 import 'package:xconnect/services/subscription_guidance.dart';
+import 'package:xconnect/utils/global_config.dart';
 import 'package:xconnect/widgets/registration_guide_card.dart';
 import 'package:xconnect/widgets/trial_countdown_card.dart';
 
@@ -197,7 +198,7 @@ void main() {
       'sandboxTrial': {
         'status': 'active',
         'startedAt': start.toIso8601String(),
-        'expiresAt': start.add(const Duration(days: 7)).toIso8601String(),
+        'expiresAt': start.add(const Duration(days: 3)).toIso8601String(),
         'quotaBytes': 5000000000,
         'usedBytes': 1870000000,
         'endReason': '',
@@ -208,13 +209,13 @@ void main() {
         TrialCountdownCard(
           summary: summary,
           usedBytes: 1870000000,
-          nowOverride: start.add(const Duration(days: 2, hours: 5)),
+          nowOverride: start.add(const Duration(days: 1, hours: 5)),
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('1.87 GB / 5.00 GB'), findsOneWidget);
-    expect(find.text('剩余 4 天 19 小时'), findsOneWidget);
+    expect(find.text('剩余 1 天 19 小时'), findsOneWidget);
     expect(find.text('试用中'), findsOneWidget);
   });
 
@@ -229,7 +230,7 @@ void main() {
       'sandboxTrial': {
         'status': 'expired',
         'startedAt': start.toIso8601String(),
-        'expiresAt': start.add(const Duration(days: 7)).toIso8601String(),
+        'expiresAt': start.add(const Duration(days: 3)).toIso8601String(),
         'quotaBytes': 5000000000,
         'usedBytes': 5000000000,
         'endReason': 'quota_exceeded',
@@ -270,5 +271,60 @@ void main() {
     expect(imported, isTrue);
     expect(find.textContaining('切勿绑定中国大陆区商店账号'), findsOneWidget);
     expect(find.textContaining('accounts.svc.plus'), findsOneWidget);
+  });
+
+  testWidgets('TrialCountdownCard renders live countdown for paid 60 GiB Pro plan',
+      (tester) async {
+    final now = DateTime.utc(2026, 12, 24, 9, 0);
+    final summary = AccountUsageSummary.fromJson({
+      'accountUuid': 'u-pro',
+      'usedBytes': (42.53 * 1024 * 1024 * 1024).round(),
+      'includedQuotaBytes': 60 * 1024 * 1024 * 1024,
+      'periodEnd': now.add(const Duration(days: 12, hours: 6)).toIso8601String(),
+      'billingProfile': {'pricingRuleVersion': 'plan:PRO-MONTHLY-V2'},
+    });
+    await tester.pumpWidget(
+      wrap(
+        TrialCountdownCard(
+          summary: summary,
+          usedBytes: summary.usedBytes!,
+          nowOverride: now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('42.53 GiB / 60.00 GiB'), findsOneWidget);
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+    expect(find.textContaining('本周期剩余 12 天 6 小时'), findsOneWidget);
+  });
+
+  testWidgets('TrialCountdownCard renders 3-day countdown for one-time trial',
+      (tester) async {
+    final start = DateTime.utc(2026, 12, 24, 0, 0);
+    final summary = AccountUsageSummary.fromJson({
+      'accountUuid': 'u-trial',
+      'usedBytes': 1024 * 1024 * 1024,
+      'includedQuotaBytes': 5 * 1024 * 1024 * 1024,
+      'isOneTimeTrial': true,
+      'periodStart': start.toIso8601String(),
+      'periodEnd': start.add(const Duration(days: 3)).toIso8601String(),
+    });
+    await tester.pumpWidget(
+      wrap(
+        TrialCountdownCard(
+          summary: summary,
+          usedBytes: summary.usedBytes!,
+          nowOverride: start.add(const Duration(days: 1)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('试用中'), findsOneWidget);
+    expect(find.text('剩余 2 天 0 小时'), findsOneWidget);
+    expect(find.textContaining('3 天'), findsOneWidget);
+  });
+
+  test('third-party OAuth buttons default to disabled experimental flag', () {
+    expect(GlobalState.experimentalOAuthEnabled.value, isFalse);
   });
 }

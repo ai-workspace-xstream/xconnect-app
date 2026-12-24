@@ -707,7 +707,10 @@ class _LoginScreenState extends State<LoginScreen> {
         if (isLoggedIn && !_reauthenticating) {
           return _buildLoggedInView(context);
         }
-        if (_mobile && !_emailMode && !isMfaRequired) {
+        if (_mobile &&
+            GlobalState.experimentalOAuthEnabled.value &&
+            !_emailMode &&
+            !isMfaRequired) {
           return MobileLogin(
             onLogin: _finishReauthentication,
             onEmail: () => setState(() {
@@ -1050,7 +1053,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!_mobile && canSwitchMode && !isRegistration) ...[
+                        if (canSwitchMode && !isRegistration) ...[
                           RegistrationGuideCard(
                             onStartRegister: () =>
                                 unawaited(_openConnectorLink(_registration)),
@@ -1059,7 +1062,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 20),
                         ],
                         if (_mobile) ...[
-                          if (!isMfaRequired)
+                          if (!isMfaRequired &&
+                              GlobalState.experimentalOAuthEnabled.value)
                             Row(
                               children: [
                                 SizedBox(

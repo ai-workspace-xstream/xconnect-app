@@ -6,7 +6,8 @@ import '../l10n/app_localizations.dart';
 import '../services/account_usage_service.dart';
 import '../utils/app_theme.dart';
 
-/// Displays account-level Sandbox trial countdown (7 days OR decimal 5.00 GB),
+/// Displays live countdown for ALL quota cards (paid subscriptions with
+/// periodEnd, one-time trials, and Apple Sandbox trials: 3 days OR 5GB).
 /// paid subscription period remaining, or legacy usage summary without
 /// interrupting self-hosted config usage.
 class TrialCountdownCard extends StatefulWidget {
@@ -60,7 +61,7 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
     _tickTimer?.cancel();
     if (widget.nowOverride != null) return;
     final s = widget.summary;
-    if (s != null && s.isSandboxTrial) {
+    if (s != null && (s.isSandboxTrial || s.periodEnd != null)) {
       _tickTimer = Timer.periodic(const Duration(minutes: 1), (_) {
         if (mounted) setState(() {});
       });
@@ -101,7 +102,7 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
     final now = s.effectiveNow(widget.nowOverride);
     final trial = s.sandboxTrial;
 
-    // 1. Account-level Apple Sandbox trial (7 days OR decimal 5.00 GB)
+    // 1. Account-level Apple Sandbox trial (3 days OR decimal 5.00 GB)
     if (s.isSandboxTrial && trial != null) {
       final expired = trial.isExpiredAt(now);
       final reason = trial.effectiveEndReason(now);
@@ -209,16 +210,31 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
         '${quota == null ? '—' : formatQuotaBytes(quota, decimal: decimal)}';
 
     String? periodLabel;
+    var periodExpired = false;
+    var periodUrgent = false;
     if (s.periodEnd != null) {
       final remaining = s.periodEnd!.difference(now);
-      if (remaining > Duration.zero && !s.isOneTimeTrial) {
-        final dateStr =
-            '${s.periodEnd!.year.toString().padLeft(4, '0')}-${s.periodEnd!.month.toString().padLeft(2, '0')}-${s.periodEnd!.day.toString().padLeft(2, '0')}';
-        periodLabel = zh
-            ? '${formatCountdownLabel(remaining, zh: true)}（至 $dateStr）'
-            : '${formatCountdownLabel(remaining, zh: false)} (until $dateStr)';
+      final dateStr =
+          '${s.periodEnd!.year.toString().padLeft(4, '0')}-${s.periodEnd!.month.toString().padLeft(2, '0')}-${s.periodEnd!.day.toString().padLeft(2, '0')}';
+      if (remaining <= Duration.zero) {
+        periodExpired = true;
+        periodUrgent = true;
+        periodLabel = s.isOneTimeTrial
+            ? l10n.get('trialExpiredTime')
+            : (zh
+                ? '${l10n.get('subscriptionPeriodExpired')}（$dateStr）'
+                : '${l10n.get('subscriptionPeriodExpired')} ($dateStr)');
+      } else {
+        periodUrgent = remaining.inHours < 24;
+        final countdown = formatCountdownLabel(remaining, zh: zh);
+        periodLabel = s.isOneTimeTrial
+            ? countdown
+            : (zh
+                ? '本周期$countdown（至 $dateStr）'
+                : '$countdown (until $dateStr)');
       }
     }
+    final trialOrExhausted = exhausted || (s.isOneTimeTrial && periodExpired);
 
     return _shell(
       context,
@@ -227,10 +243,10 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
           : l10n.get('usageMonthly'),
       badge: s.isOneTimeTrial
           ? _Badge(
-              text: exhausted
+              text: trialOrExhausted
                   ? l10n.get('trialBadgeExpired')
                   : l10n.get('trialBadgeActive'),
-              color: exhausted ? xc.warning : xc.brand,
+              color: trialOrExhausted ? xc.warning : xc.brand,
             )
           : null,
       body: Column(
@@ -238,12 +254,27 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
         children: [
           Text(valueText, style: Theme.of(context).textTheme.titleMedium),
           if (periodLabel != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              periodLabel,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: xc.mutedText,
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 14,
+                  color: periodUrgent ? xc.warning : xc.mutedText,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    periodLabel,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: periodUrgent ? xc.warning : xc.mutedText,
+                          fontWeight: periodUrgent
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
                   ),
+                ),
+              ],
             ),
           ],
           if (quota != null && quota > 0) ...[
@@ -254,11 +285,15 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
                 value: (used / quota).clamp(0.0, 1.0),
                 minHeight: 6,
                 backgroundColor: xc.cardBorder,
-                color: exhausted ? xc.warning : xc.brand,
+                color: trialOrExhausted || periodExpired
+                    ? xc.warning
+                    : xc.brand,
               ),
             ),
           ],
-          if (exhausted && widget.showExternalAction && widget.onManageOrSubscribe != null) ...[
+          if ((trialOrExhausted || periodExpired) &&
+              widget.showExternalAction &&
+              widget.onManageOrSubscribe != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(
               onPressed: widget.onManageOrSubscribe,
@@ -268,7 +303,9 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
           ],
         ],
       ),
-      footnote: l10n.get('usageServerSource'),
+      footnote: s.isOneTimeTrial && !trialOrExhausted
+          ? l10n.get('trialOrRuleHint')
+          : l10n.get('usageServerSource'),
     );
   }
 

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// Account-level Apple IAP Sandbox trial snapshot (7 days OR 5,000,000,000 bytes).
+/// Account-level Apple IAP Sandbox trial snapshot (3 days OR 5,000,000,000 bytes).
 class SandboxTrialInfo {
   const SandboxTrialInfo({
     required this.status,
