@@ -173,9 +173,9 @@ void main() {
     });
   });
 
-  Widget wrap(Widget child) {
+  Widget wrap(Widget child, {Locale locale = const Locale('zh')}) {
     return MaterialApp(
-      locale: const Locale('zh'),
+      locale: locale,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -217,6 +217,12 @@ void main() {
     expect(find.text('1.87 GB / 5.00 GB'), findsOneWidget);
     expect(find.text('剩余 1 天 19 小时'), findsOneWidget);
     expect(find.text('试用中'), findsOneWidget);
+    expect(
+      find.text(
+        '3 天或 5.00 GB（十进制 5,000,000,000 bytes）任一达到即清零剩余流量并暂停托管配置，开通订阅后恢复（不影响自建配置）。',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('TrialCountdownCard renders expired quota_exceeded with free self-hosted note',
@@ -248,8 +254,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('已结束'), findsOneWidget);
-    expect(find.text('试用额度已用完（5.00 GB）'), findsOneWidget);
-    expect(find.text('导入自建配置仍可继续免费使用，无需订阅。'), findsOneWidget);
+    expect(find.text('试用已结束（已满 5.00 GB）：剩余流量已清零，托管配置已暂停。'), findsOneWidget);
+    expect(find.text('开通订阅后恢复托管配置与流量额度；自建配置不受影响，仍可免费使用。'), findsOneWidget);
   });
 
   testWidgets('RegistrationGuideCard keeps self-hosted import clickable',
@@ -270,6 +276,9 @@ void main() {
     expect(registered, isTrue);
     expect(imported, isTrue);
     expect(find.textContaining('切勿绑定中国大陆区商店账号'), findsOneWidget);
+    expect(find.textContaining('5.00 GB（十进制 5,000,000,000 bytes）'), findsOneWidget);
+    expect(find.textContaining('清零剩余流量并暂停托管配置'), findsOneWidget);
+    expect(find.textContaining('开通订阅后恢复（不影响自建配置）'), findsOneWidget);
     expect(find.textContaining('accounts.svc.plus'), findsOneWidget);
   });
 
@@ -322,6 +331,124 @@ void main() {
     expect(find.text('试用中'), findsOneWidget);
     expect(find.text('剩余 2 天 0 小时'), findsOneWidget);
     expect(find.textContaining('3 天'), findsOneWidget);
+    expect(find.textContaining('5,000,000,000 bytes'), findsOneWidget);
+  });
+
+  testWidgets('TrialCountdownCard aligns expired one-time trial copy without external link on Store builds',
+      (tester) async {
+    final start = DateTime.utc(2026, 12, 24, 0, 0);
+    final summary = AccountUsageSummary.fromJson({
+      'accountUuid': 'u-trial-exp',
+      'usedBytes': 5 * 1024 * 1024 * 1024,
+      'includedQuotaBytes': 5 * 1024 * 1024 * 1024,
+      'isOneTimeTrial': true,
+      'periodStart': start.toIso8601String(),
+      'periodEnd': start.add(const Duration(days: 3)).toIso8601String(),
+    });
+    await tester.pumpWidget(
+      wrap(
+        TrialCountdownCard(
+          summary: summary,
+          usedBytes: summary.usedBytes!,
+          nowOverride: start.add(const Duration(days: 1)),
+          showExternalAction: false,
+          onManageOrSubscribe: () {},
+          onImportSelfHosted: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已结束'), findsOneWidget);
+    expect(find.text('试用已结束（已满 5.00 GB）：剩余流量已清零，托管配置已暂停。'), findsOneWidget);
+    expect(find.text('开通订阅后恢复托管配置与流量额度；自建配置不受影响，仍可免费使用。'), findsOneWidget);
+    expect(find.byIcon(Icons.open_in_new), findsNothing);
+    expect(find.byIcon(Icons.add_link_rounded), findsOneWidget);
+  });
+
+  testWidgets('EN locale aligns trial and registration copy with ToS',
+      (tester) async {
+    final start = DateTime.utc(2026, 12, 24, 0, 0);
+    final activeSummary = AccountUsageSummary.fromJson({
+      'accountUuid': 'u-en-1',
+      'usedBytes': 1000000000,
+      'includedQuotaBytes': 5000000000,
+      'billingProfile': {'pricingRuleVersion': 'sandbox_trial:PRO-MONTHLY-V2'},
+      'sandboxTrial': {
+        'status': 'active',
+        'startedAt': start.toIso8601String(),
+        'expiresAt': start.add(const Duration(days: 3)).toIso8601String(),
+        'quotaBytes': 5000000000,
+        'usedBytes': 1000000000,
+        'endReason': '',
+      },
+    });
+    await tester.pumpWidget(
+      wrap(
+        locale: const Locale('en'),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TrialCountdownCard(
+              summary: activeSummary,
+              usedBytes: 1000000000,
+              nowOverride: start.add(const Duration(hours: 12)),
+            ),
+            RegistrationGuideCard(onStartRegister: () {}),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        '3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first — remaining traffic is cleared to zero and hosted configuration is paused; subscribing restores access; self-hosted configs are unaffected.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Trial accounts are limited to 3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first',
+      ),
+      findsOneWidget,
+    );
+
+    final expiredSummary = AccountUsageSummary.fromJson({
+      'accountUuid': 'u-en-2',
+      'usedBytes': 1000000000,
+      'includedQuotaBytes': 5000000000,
+      'billingProfile': {'pricingRuleVersion': 'sandbox_trial:PRO-MONTHLY-V2'},
+      'sandboxTrial': {
+        'status': 'expired',
+        'startedAt': start.toIso8601String(),
+        'expiresAt': start.add(const Duration(days: 3)).toIso8601String(),
+        'quotaBytes': 5000000000,
+        'usedBytes': 1000000000,
+        'endReason': 'time_expired',
+      },
+    });
+    await tester.pumpWidget(
+      wrap(
+        locale: const Locale('en'),
+        TrialCountdownCard(
+          summary: expiredSummary,
+          usedBytes: 1000000000,
+          nowOverride: start.add(const Duration(days: 3)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Trial ended (3 days reached) — remaining traffic cleared to zero and hosted configuration paused.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Subscribing restores hosted access; self-hosted configs are unaffected and remain free.',
+      ),
+      findsOneWidget,
+    );
   });
 
   test('third-party OAuth buttons default to disabled experimental flag', () {

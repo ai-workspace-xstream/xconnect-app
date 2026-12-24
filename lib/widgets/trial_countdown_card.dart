@@ -7,9 +7,9 @@ import '../services/account_usage_service.dart';
 import '../utils/app_theme.dart';
 
 /// Displays live countdown for ALL quota cards (paid subscriptions with
-/// periodEnd, one-time trials, and Apple Sandbox trials: 3 days OR 5GB).
-/// paid subscription period remaining, or legacy usage summary without
-/// interrupting self-hosted config usage.
+/// periodEnd, one-time trials, and Apple Sandbox trials: 3 days OR decimal
+/// 5.00 GB / 5,000,000,000 bytes), paid subscription period remaining, or
+/// legacy usage summary without interrupting self-hosted config usage.
 class TrialCountdownCard extends StatefulWidget {
   const TrialCountdownCard({
     super.key,
@@ -291,7 +291,49 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
               ),
             ),
           ],
-          if ((trialOrExhausted || periodExpired) &&
+          if (s.isOneTimeTrial && trialOrExhausted) ...[
+            if (exhausted && !periodExpired) ...[
+              const SizedBox(height: 6),
+              Text(
+                l10n.get('trialExpiredQuota'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: xc.warning,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              l10n.get('trialSelfHostedFreeNote'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: xc.mutedText,
+                  ),
+            ),
+            if (widget.onImportSelfHosted != null ||
+                (widget.showExternalAction &&
+                    widget.onManageOrSubscribe != null)) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (widget.showExternalAction &&
+                      widget.onManageOrSubscribe != null)
+                    TextButton.icon(
+                      onPressed: widget.onManageOrSubscribe,
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: Text(l10n.get('accountOpenSubscriptionPanel')),
+                    ),
+                  if (widget.onImportSelfHosted != null)
+                    TextButton.icon(
+                      onPressed: widget.onImportSelfHosted,
+                      icon: const Icon(Icons.add_link_rounded, size: 16),
+                      label: Text(l10n.get('onboardingImportConfig')),
+                    ),
+                ],
+              ),
+            ],
+          ] else if ((trialOrExhausted || periodExpired) &&
               widget.showExternalAction &&
               widget.onManageOrSubscribe != null) ...[
             const SizedBox(height: 8),
