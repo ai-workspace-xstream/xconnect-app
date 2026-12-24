@@ -1,5 +1,12 @@
 # Unreleased
 
+## 1.2.1+44
+
+- Enable Mac App Store StoreKit 2 `ApplePlans` bridge (`MethodChannel("plus.svc.xconnect/apple")`) gated by `XCONNECT_APPLE_IAP_ENABLED`.
+- Guide users to Web registration (`https://xconnect.svc.plus/register?returnTo=/register/complete`) with a non-mainland China Apple Account warning and cross-platform `accounts.svc.plus` subscription sync note; keep third-party OAuth hidden behind `experimentalOAuthEnabled` (default off) on both desktop and mobile.
+- Align ZH/EN trial and expiry copy with the unified 3 days or 5.00 GB (`5,000,000,000 bytes`) Terms of Service policy: remaining traffic is cleared to zero and hosted configuration is paused when either limit is reached, subscribing restores access, and self-hosted configs remain unaffected and free.
+- Display live countdown timers on paid subscription, onboarding one-time trial, and Apple Sandbox trial quota cards, and enforce store-compliant external billing link guards across iOS, Mac App Store, Google Play, and Microsoft Store builds.
+
 ## 1.2.1+43
 
 - Make subscription-unavailable and expired fallback copy channel-neutral so sync errors never assume a subscription originated from Apple while clarifying that effective subscription status is synced from the server.

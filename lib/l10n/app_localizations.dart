@@ -84,6 +84,23 @@ class AppLocalizations {
       'usageUnavailable': 'Usage unavailable',
       'usageServerSource':
           'Usage and allowance are synced from your workspace server.',
+      'trialCardTitle': 'Trial / Allowance',
+      'oneTimeTrialCardTitle': 'One-time trial allowance',
+      'trialBadgeActive': 'Trial',
+      'trialBadgeExpired': 'Ended',
+      'trialExpiredQuota':
+          'Trial ended (5.00 GB reached) — remaining traffic cleared to zero and hosted configuration paused.',
+      'trialExpiredTime':
+          'Trial ended (3 days reached) — remaining traffic cleared to zero and hosted configuration paused.',
+      'trialOrRuleHint':
+          '3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first — remaining traffic is cleared to zero and hosted configuration is paused; subscribing restores access; self-hosted configs are unaffected.',
+      'subscriptionPeriodExpired': 'Current period ended',
+      'trialSelfHostedFreeNote':
+          'Subscribing restores hosted access; self-hosted configs are unaffected and remain free.',
+      'registerGuideTitle': 'Create a workspace account on the web',
+      'registerGuideBody':
+          'Importing self-hosted configs is always free without signing in. Please register with your email on the web (do not bind a Mainland China store account; use an international/non-CN account for App Store). Trial accounts are limited to 3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first — remaining traffic is cleared to zero and hosted configuration is paused; subscribing restores access (self-hosted configs are unaffected). Subscriptions bind to your accounts.svc.plus email and sync across iOS, macOS, Android, Windows, and Linux.',
+      'registerGuideAction': 'Register on Web',
       'notifications': 'Notifications',
       'notificationsUnread': 'Notifications: unread quota alert',
       'notificationsEmpty':
@@ -836,6 +853,20 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'usageLoading': '正在加载…',
       'usageUnavailable': '暂时无法获取用量',
       'usageServerSource': '用量与额度由你的工作区服务端同步。',
+      'trialCardTitle': '试用期 / 额度',
+      'oneTimeTrialCardTitle': '一次性体验额度',
+      'trialBadgeActive': '试用中',
+      'trialBadgeExpired': '已结束',
+      'trialExpiredQuota': '试用已结束（已满 5.00 GB）：剩余流量已清零，托管配置已暂停。',
+      'trialExpiredTime': '试用已结束（已满 3 天）：剩余流量已清零，托管配置已暂停。',
+      'trialOrRuleHint':
+          '3 天或 5.00 GB（十进制 5,000,000,000 bytes）任一达到即清零剩余流量并暂停托管配置，开通订阅后恢复（不影响自建配置）。',
+      'subscriptionPeriodExpired': '本周期已到期',
+      'trialSelfHostedFreeNote': '开通订阅后恢复托管配置与流量额度；自建配置不受影响，仍可免费使用。',
+      'registerGuideTitle': '前往网页注册工作区账号',
+      'registerGuideBody':
+          '导入自建配置永久免费、无需登录。请通过网页使用邮箱注册账号（切勿绑定中国大陆区商店账号，App Store 订阅请使用国际版/非中国大陆 Apple 账户）。试用账号限 3 天或 5.00 GB（十进制 5,000,000,000 bytes），任一达到即清零剩余流量并暂停托管配置，开通订阅后恢复（不影响自建配置）。任一端订阅都会绑定到你的 accounts.svc.plus 邮箱并跨 iOS / macOS / Android / Windows / Linux 自动同步，无需重复订阅。',
+      'registerGuideAction': '前往网页注册',
       'notifications': '通知',
       'notificationsUnread': '通知：有未读额度提醒',
       'notificationsEmpty': '暂无额度提醒。登录并运行应用期间会定期检查。',
