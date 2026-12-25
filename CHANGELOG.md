@@ -1,5 +1,10 @@
 # Unreleased
 
+## 1.2.1+46
+
+- Align Light and Dark theme palettes (`AppColors`, `XConnectColors`, buttons, surfaces, borders, and text contrast pairs) with the `xworktech.com` main site design system (`#0058BD` / `#004A9E` light, `#3E658E` / `#A1C0E8` / `#1B202A` dark).
+- Fix dark-mode contrast on the Recommended badge in `ApplePlans` (`xc.ink` fill with `xc.onInk` text) and adjust dark error text token to `#F28B89` to satisfy WCAG AA across surfaces.
+
 ## 1.2.1+45
 
 - Remove the verbose `RegistrationGuideCard` from the Connector sign-in screen to restore a clean, minimal layout; full account, non-Mainland China store region, 3-day / 5.00 GB trial, and cross-platform sync notes are now displayed on the Web User Center (`/panel`).
