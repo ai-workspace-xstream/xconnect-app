@@ -158,7 +158,7 @@ void main() {
       expect(selfHost, findsOneWidget);
       expect(connect, findsOneWidget);
       expect(find.widgetWithText(ElevatedButton, 'Register on Web'),
-          findsOneWidget);
+          findsNothing);
       expect(find.text('https:///api/auth/login'), findsOneWidget);
       expect(launches, hasLength(1));
       expect(
@@ -213,39 +213,50 @@ void main() {
       ),
     );
     expect(providerAction, findsNothing);
-    // Register on Web (guide card), View self-hosting guide, Connect Account,
-    // Need an XConnect account?
-    expect(connectorButtons, findsNWidgets(4));
+    // View self-hosting guide, Connect Account, Need an XConnect account?
+    expect(connectorButtons, findsNWidgets(3));
     expect(find.widgetWithText(ElevatedButton, 'Register on Web'),
-        findsOneWidget);
+        findsNothing);
     expect(find.widgetWithText(OutlinedButton, 'View self-hosting guide'),
         findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Need an XConnect account?'),
         findsOneWidget);
-
-    final registerGuide =
-        find.widgetWithText(ElevatedButton, 'Register on Web');
-    await tester.ensureVisible(registerGuide);
-    await tester.tap(registerGuide);
-    await tester.pumpAndSettle();
 
     final switchToRegister = find.text('Need an XConnect account?');
     await tester.ensureVisible(switchToRegister);
     await tester.tap(switchToRegister);
     await tester.pumpAndSettle();
 
-    expect(launches, hasLength(2));
-    for (final launch in launches) {
-      expect(launch.method, 'launch');
-      expect(
-        Uri.parse(launch.arguments['url'] as String),
-        Uri.https('xconnect.svc.plus', '/register', {
-          'returnTo': '/register/complete',
-        }),
-      );
-      expect(launch.arguments['useSafariVC'], isFalse);
-      expect(launch.arguments['useWebView'], isFalse);
-    }
+    expect(launches, hasLength(1));
+    expect(launches.single.method, 'launch');
+    expect(
+      Uri.parse(launches.single.arguments['url'] as String),
+      Uri.https('xconnect.svc.plus', '/register', {
+        'returnTo': '/register/complete',
+      }),
+    );
+    expect(launches.single.arguments['useSafariVC'], isFalse);
+    expect(launches.single.arguments['useWebView'], isFalse);
+
+    var imported = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [AppLocalizations.delegate],
+        locale: const Locale('en'),
+        home: Scaffold(body: LoginScreen(onImport: () => imported = true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final importButton = find.widgetWithText(
+      OutlinedButton,
+      'Already have a config? Import directly',
+    );
+    expect(importButton, findsOneWidget);
+    await tester.ensureVisible(importButton);
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+    expect(imported, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 }

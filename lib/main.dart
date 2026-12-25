@@ -699,7 +699,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
     );
     final loginPage = LoginScreen(
         onGoHome: _openHomeTab,
-        onImport: isPhonePlatform ? _openImportConfigSheet : null);
+        onImport: _openImportConfigSheet);
 
     final desktopPages = <Widget>[
       homePage,
