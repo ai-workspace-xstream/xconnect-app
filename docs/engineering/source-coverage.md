@@ -6,7 +6,6 @@
 | --- | --- | --- | --- |
 | lib/main.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/screens/about_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
-| lib/screens/config_options_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/screens/help_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/screens/home_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/screens/login_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
@@ -14,8 +13,6 @@
 | lib/screens/settings_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/screens/subscription_screen.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/widgets/app_breadcrumb.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
-| lib/widgets/custom_list_tile.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
-| lib/widgets/custom_text_field.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/widgets/log_console.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/widgets/permission_guide_dialog.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/widgets/take_picture.dart | docs/engineering/flutter-shell-ui.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
@@ -48,7 +45,6 @@
 | lib/templates/xray_service_windows_template.dart | docs/engineering/flutter-runtime-services.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/bindings/bridge_bindings.dart | docs/engineering/flutter-bridge-contracts.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | lib/utils/native_bridge.dart | docs/engineering/flutter-bridge-contracts.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
-| lib/xray_ffi.dart | docs/engineering/flutter-bridge-contracts.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | go_core/bridge.go | docs/engineering/go-core-ffi.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | go_core/bridge_android.go | docs/engineering/go-core-ffi.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |
 | go_core/bridge_apple.go | docs/engineering/go-core-ffi.md | 已覆盖 | 手写实现，已映射到对应子系统文档。 |

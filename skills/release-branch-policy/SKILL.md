@@ -102,7 +102,7 @@ Script: `skills/release-branch-policy/scripts/apply_ruleset.sh`
 
 Script: `skills/release-branch-policy/scripts/sync_skill_to_subrepos.sh`
 
-- Copies this skill folder into each local repo under `/Users/shenlan/workspaces/cloud-neutral-toolkit/*`
+- Copies this skill folder into each local repo under `<workspace-root>/*` (configurable via `--base` or `WORKSPACE_ROOT`)
 - Skips repos without `.git`
 - Keeps existing files unless overwritten explicitly
 

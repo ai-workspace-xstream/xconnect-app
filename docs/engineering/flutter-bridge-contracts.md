@@ -14,7 +14,6 @@
 | --- | --- | --- |
 | lib/bindings/bridge_bindings.dart | Dart FFI typedef 与动态库绑定封装。 | 手写实现，纳入本页覆盖范围。 |
 | lib/utils/native_bridge.dart | Dart 侧原生桥接总入口，封装 MethodChannel、Pigeon 与 FFI 调用。 | 手写实现，纳入本页覆盖范围。 |
-| lib/xray_ffi.dart | iOS 进程内 Xray 直接 FFI 入口。 | 手写实现，纳入本页覆盖范围。 |
 
 ## 关键数据结构 / 类 / 枚举 / typedef / extension
 
@@ -53,7 +52,6 @@
 | PacketTunnelStatus | class | lib/utils/native_bridge.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | DesktopRuntimeSnapshot | class | lib/utils/native_bridge.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | PacketTunnelMetricsSnapshot | class | lib/utils/native_bridge.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
-| XrayFFI | class | lib/xray_ffi.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 
 ## 函数与方法清单
 
@@ -95,15 +93,6 @@ Dart 侧原生桥接总入口，封装 MethodChannel、Pigeon 与 FFI 调用。
 | onSystemWillRestart | lib/utils/native_bridge.dart / _DarwinFlutterApiImpl | 无 | void | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 系统 API / MethodChannel / FFI / NetworkExtension。 | 由 Flutter 业务层、页面或桥接层调用。 |
 | onSystemWillShutdown | lib/utils/native_bridge.dart / _DarwinFlutterApiImpl | 无 | void | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 系统 API / MethodChannel / FFI / NetworkExtension。 | 由 Flutter 业务层、页面或桥接层调用。 |
 | onSystemWillSleep | lib/utils/native_bridge.dart / _DarwinFlutterApiImpl | 无 | void | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 系统 API / MethodChannel / FFI / NetworkExtension。 | 由 Flutter 业务层、页面或桥接层调用。 |
-
-### `lib/xray_ffi.dart`
-
-iOS 进程内 Xray 直接 FFI 入口。
-
-| 符号名 | 所在文件/类型 | 参数 | 返回值 | 异常/错误语义 | 副作用或外部依赖 | 主要调用方或用途 |
-| --- | --- | --- | --- | --- | --- | --- |
-| start | lib/xray_ffi.dart / XrayFFI | String jsonConfig | String | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 见当前主流程。 |
-| stop | lib/xray_ffi.dart / XrayFFI | 无 | String | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 见当前主流程。 |
 
 ## 接口契约与跨层依赖
 

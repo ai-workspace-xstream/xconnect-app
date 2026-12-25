@@ -8,7 +8,7 @@ XConnect 当前实现由 5 个层次构成：
 
 1. Flutter 壳层与界面：`lib/main.dart`、`lib/screens/*`、`lib/widgets/*`、本地化与主题。
 2. Flutter 运行时服务：`lib/services/*`、`lib/utils/global_config.dart`、模板、日志和配置生成。
-3. Flutter 桥接层：`lib/utils/native_bridge.dart`、`lib/bindings/bridge_bindings.dart`、`lib/xray_ffi.dart`。
+3. Flutter 桥接层：`lib/utils/native_bridge.dart`、`lib/bindings/bridge_bindings.dart`。
 4. Go Core FFI：`go_core/*.go`，对外导出 Xray、节点服务、桌面集成和运行时快照能力。
 5. 原生宿主层：Darwin Host API、Apple Runner/PacketTunnel、Android、Linux、Windows 宿主代码。
 

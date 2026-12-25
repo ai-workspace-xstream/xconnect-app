@@ -14,7 +14,6 @@
 | --- | --- | --- |
 | lib/main.dart | Flutter 应用入口、全局初始化、主导航容器与二维码导入入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/screens/about_screen.dart | 页面实现，负责 `about` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
-| lib/screens/config_options_screen.dart | 页面实现，负责 `config_options` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/screens/help_screen.dart | 页面实现，负责 `help` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/screens/home_screen.dart | 页面实现，负责 `home` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/screens/login_screen.dart | 页面实现，负责 `login` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
@@ -22,8 +21,6 @@
 | lib/screens/settings_screen.dart | 页面实现，负责 `settings` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/screens/subscription_screen.dart | 页面实现，负责 `subscription` 相关 UI 与交互入口。 | 手写实现，纳入本页覆盖范围。 |
 | lib/widgets/app_breadcrumb.dart | 复用组件文件，封装 `app_breadcrumb` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
-| lib/widgets/custom_list_tile.dart | 复用组件文件，封装 `custom_list_tile` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
-| lib/widgets/custom_text_field.dart | 复用组件文件，封装 `custom_text_field` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
 | lib/widgets/log_console.dart | 复用组件文件，封装 `log_console` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
 | lib/widgets/permission_guide_dialog.dart | 复用组件文件，封装 `permission_guide_dialog` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
 | lib/widgets/take_picture.dart | 复用组件文件，封装 `take_picture` 对应的界面片段。 | 手写实现，纳入本页覆盖范围。 |
@@ -40,7 +37,6 @@
 | _NavigationDestination | class | lib/main.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | _AddNodeMenuAction | enum | lib/main.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | AboutScreen | class | lib/screens/about_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
-| ConfigOptionsScreen | class | lib/screens/config_options_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | HelpScreen | class | lib/screens/help_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | _HelpScreenState | class | lib/screens/help_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | _HelpPaths | class | lib/screens/help_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
@@ -55,8 +51,6 @@
 | SubscriptionScreen | class | lib/screens/subscription_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | _SubscriptionScreenState | class | lib/screens/subscription_screen.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | AppBreadcrumb | class | lib/widgets/app_breadcrumb.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
-| CustomListTile | class | lib/widgets/custom_list_tile.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
-| CustomTextField | class | lib/widgets/custom_text_field.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | LogLevel | enum | lib/widgets/log_console.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | LogEntry | class | lib/widgets/log_console.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
 | LogConsole | class | lib/widgets/log_console.dart | 类型/接口/别名定义；具体字段与成员以当前源码为准。 |
@@ -105,14 +99,6 @@ Flutter 应用入口、全局初始化、主导航容器与二维码导入入口
 | --- | --- | --- | --- | --- | --- | --- |
 | _buildBody | lib/screens/about_screen.dart / AboutScreen | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
 | build | lib/screens/about_screen.dart / AboutScreen | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
-
-### `lib/screens/config_options_screen.dart`
-
-页面实现，负责 `config_options` 相关 UI 与交互入口。
-
-| 符号名 | 所在文件/类型 | 参数 | 返回值 | 异常/错误语义 | 副作用或外部依赖 | 主要调用方或用途 |
-| --- | --- | --- | --- | --- | --- | --- |
-| build | lib/screens/config_options_screen.dart / ConfigOptionsScreen | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
 
 ### `lib/screens/help_screen.dart`
 
@@ -242,22 +228,6 @@ Flutter 应用入口、全局初始化、主导航容器与二维码导入入口
 | 符号名 | 所在文件/类型 | 参数 | 返回值 | 异常/错误语义 | 副作用或外部依赖 | 主要调用方或用途 |
 | --- | --- | --- | --- | --- | --- | --- |
 | build | lib/widgets/app_breadcrumb.dart / AppBreadcrumb | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
-
-### `lib/widgets/custom_list_tile.dart`
-
-复用组件文件，封装 `custom_list_tile` 对应的界面片段。
-
-| 符号名 | 所在文件/类型 | 参数 | 返回值 | 异常/错误语义 | 副作用或外部依赖 | 主要调用方或用途 |
-| --- | --- | --- | --- | --- | --- | --- |
-| build | lib/widgets/custom_list_tile.dart / CustomListTile | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
-
-### `lib/widgets/custom_text_field.dart`
-
-复用组件文件，封装 `custom_text_field` 对应的界面片段。
-
-| 符号名 | 所在文件/类型 | 参数 | 返回值 | 异常/错误语义 | 副作用或外部依赖 | 主要调用方或用途 |
-| --- | --- | --- | --- | --- | --- | --- |
-| build | lib/widgets/custom_text_field.dart / CustomTextField | BuildContext context | Widget | 见当前实现；Go/原生桥接多使用错误字符串或 `throws`，其余以返回值和状态回写为主。 | 以当前文件职责为准。 | 由 `MainPage` 或其他页面/组件树引用。 |
 
 ### `lib/widgets/log_console.dart`
 
