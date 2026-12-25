@@ -2,7 +2,7 @@
 
 ## Scope
 - Source baseline: `/Users/shenlan/workspaces/XConnect/VX`
-- Target repo: `/Users/shenlan/workspaces/cloud-neutral-toolkit/XConnect`
+- Target repo: `<xconnect-app-repo>`
 - Focus areas:
   - `PacketTunnelProvider` implementation pattern
   - Darwin Pigeon native communication
@@ -73,7 +73,7 @@
 ## 4) Workspace Sync Result (XConnect_flutter_workspace -> XConnect)
 
 ### Synced
-- Core source and project changes were synced back into `/Users/shenlan/workspaces/cloud-neutral-toolkit/XConnect`.
+- Core source and project changes were synced back into `<xconnect-app-repo>`.
 - Includes Dart/Swift/Go/Xcode project updates already staged in `XConnect`.
 
 ### Remaining unsynced (environment-generated)

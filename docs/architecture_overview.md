@@ -1,61 +1,111 @@
 # Architecture Overview (Cross‑Platform)
 
-This overview shows the current control path used by XConnect on each platform, with the Apple control plane called out explicitly because Packet Tunnel startup failures can happen before the provider or Go core is reached.
+This overview reflects the current control path and data plane used by XConnect on each platform. The Apple control plane is shown explicitly because Packet Tunnel startup failures can occur before the provider extension or Go core is reached.
 
 ```mermaid
 flowchart TD
-  UI["Flutter UI"]
-  NB["Native Bridge"]
+  UI["Flutter UI (lib/screens/, lib/widgets/)"]
+  SVC["Service Layer (lib/services/)"]
+  NB["NativeBridge (lib/utils/native_bridge.dart)"]
+  FFI["Dart FFI (lib/bindings/bridge_bindings.dart)"]
   RS["Remote Encrypted Servers"]
 
-  UI --> NB
+  UI --> SVC
+  SVC --> NB
+  SVC --> FFI
 
-  subgraph Apple["Apple System VPN control plane"]
+  subgraph Apple["Apple System VPN (macOS / iOS)"]
     direction TB
-    DARWIN["DarwinHostApiImpl (Pigeon host API)"]
+    DARWIN["DarwinHostApiImpl (darwin/MacosHostApi.swift, Pigeon)"]
     MANAGER["NETunnelProviderManager"]
-    PROVIDER["NEPacketTunnelProvider / PacketTunnelProvider"]
-    BRIDGE["XrayTunnelBridge"]
-    CORE["Go Core / Xray"]
-    OS["OS Network Stack"]
+    PROVIDER["PacketTunnelProvider (NEPacketTunnelProvider)"]
+    BRIDGE["XrayTunnelBridge (dlopen / dlsym)"]
+    ACORE["go_core/bridge_apple.go (embedded xray-core)"]
+    AOS["macOS / iOS Network Stack (utun)"]
 
-    DARWIN --> MANAGER --> PROVIDER --> BRIDGE --> CORE --> OS
+    DARWIN --> MANAGER --> PROVIDER --> BRIDGE --> ACORE --> AOS
   end
 
-  subgraph Other["Other platform system-level adapters"]
+  subgraph Android["Android System VPN"]
     direction TB
-    ANDROID["Android: VpnService"]
-    LINUX["Linux: system service + kernel TUN driver"]
-    WINDOWS["Windows: system service + WFP / driver"]
+    ACT["MainActivity (MethodChannel: plus.svc.xconnect/native)"]
+    CTRL["PacketTunnelController"]
+    VPNSVC["XConnectPacketTunnelService (VpnService)"]
+    JNI["NativePacketTunnelBridge + packet_tunnel_jni.cpp"]
+    ANDCORE["go_core/bridge_android.go (libgo_native_bridge.so)"]
+
+    ACT --> CTRL --> VPNSVC --> JNI --> ANDCORE
   end
 
-  NB --> DARWIN
-  NB --> ANDROID
-  NB --> LINUX
-  NB --> WINDOWS
+  subgraph Windows["Windows Desktop"]
+    direction TB
+    WINBRIDGE["go_core/bridge_windows.go"]
+    WINPROC["xconnect-core.exe (go_core/cmd/xconnect-core/)"]
+    WINIF["Wintun interface: XConnect (UAC elevation)"]
 
-  OS --> RS
-  ANDROID --> CORE
-  LINUX --> CORE
-  WINDOWS --> CORE
-  CORE --> RS
+    WINBRIDGE --> WINPROC --> WINIF
+  end
 
-  click PROVIDER "docs/packet_tunnel_provider_design.md" "PacketTunnelProvider design (Apple)"
+  subgraph Linux["Linux Desktop"]
+    direction TB
+    LINBRIDGE["go_core/bridge_linux.go"]
+    LINHELPER["pkexec privileged helper"]
+    LINIF["Kernel TUN interface: xconnect-tun0"]
+
+    LINBRIDGE --> LINHELPER --> LINIF
+  end
+
+  NB -->|"Pigeon: dev.flutter.pigeon.xconnect.*"| DARWIN
+  NB -->|"MethodChannel: plus.svc.xconnect/native"| ACT
+  FFI --> WINBRIDGE
+  FFI --> LINBRIDGE
+
+  AOS --> RS
+  ANDCORE --> RS
+  WINIF --> RS
+  LINIF --> RS
+
+  click PROVIDER "packet_tunnel_provider_design.md" "PacketTunnelProvider design (Apple)"
 ```
 
-Notes:
-- Apple platforms (macOS/iOS) MUST use `NEPacketTunnelProvider` as the system-level networking entry point.
-- On macOS and iOS, the control path is `Flutter UI -> Native Bridge -> DarwinHostApiImpl -> NETunnelProviderManager -> PacketTunnelProvider -> XrayTunnelBridge -> Go Core / Xray`.
-- For the full macOS implementation record, including process-level runtime shape, build artifacts, and file/function ownership, see [docs/macos-packet-tunnel-implementation.md](/Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus/docs/macos-packet-tunnel-implementation.md).
-- Startup failures on Apple platforms can occur in manager loading, profile preparation, permission/authorization, or provider startup. They do not necessarily indicate a Go core failure.
-- Other platforms use platform-appropriate system-level adapters, but keep the same product semantics: System VPN / Secure Tunnel / Packet Tunnel.
-- `Native Bridge` isolates platform differences so the Flutter UI does not directly manage Network Extension or platform service details.
+## Layer Responsibilities
 
-Current testing status:
-- Go-side packet and bridge logic has code-level coverage in `go_core/` and related wrappers.
-- Apple Packet Tunnel startup and authorization still rely mainly on manual validation. Use [docs/macos-menubar-regression-checklist.md](/Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus/docs/macos-menubar-regression-checklist.md) for current checks.
+| Layer | Paths | Role |
+|---|---|---|
+| Flutter UI & Shell | `lib/main.dart`, `lib/screens/`, `lib/widgets/` | Cross-platform screens, navigation container, and reusable components. Does not call native VPN APIs directly. |
+| Service Layer | `lib/services/` | Config generation (`vpn_config_service.dart`), account/session sync (`session/`, `sync/`), StoreKit 2 IAP (`apple_store.dart`), diagnostics/repair (`diagnostics/`, `repair/`), DNS policy (`dns/`), telemetry (`telemetry/`), and SQLite node storage (`sqlite_node_store.dart`). |
+| Native Bridge | `lib/utils/native_bridge.dart`, `lib/app/darwin_host_api.g.dart` | Routes Apple calls via Pigeon (`DarwinHostApiImpl`) and Android calls via `MethodChannel('plus.svc.xconnect/native')`. Auxiliary channels handle Apple StoreKit (`plus.svc.xconnect/apple`) and native logging (`plus.svc.xconnect/logger`). |
+| Dart FFI | `lib/bindings/bridge_bindings.dart` | Loads platform Go native bridge symbols (`WriteConfigFiles`, `StartXray`, `StopXray`, `GetDesktopRuntimeSnapshot`, `DesktopIntegrationCommand`, etc.) for desktop platforms. |
+| Go Core | `go_core/bridge_*.go`, `go_core/internal/embedded/`, `go_core/cmd/xconnect-core/` | Platform-specific tunnel and runtime bridges wrapping embedded `xray-core` (and `libXray` inside the standalone Windows `xconnect-core.exe` process). |
 
-TODO / features:
-- Add Apple-side automated regression coverage for `DarwinHostApiImpl`, `NETunnelProviderManager` preparation, and Packet Tunnel startup.
-- Add startup-phase diagnostics so UI and logs can distinguish manager, authorization, provider, and engine failures.
-- Keep platform adapters thin and preserve `NEPacketTunnelProvider` as the sole Apple system-level networking entry point.
+## Platform Runtime Notes
+
+- **macOS / iOS (Apple)**:
+  - Must use `NEPacketTunnelProvider` as the sole system-level networking entry point.
+  - Control path: `Flutter UI -> NativeBridge -> DarwinHostApiImpl -> NETunnelProviderManager -> PacketTunnelProvider -> XrayTunnelEngine -> XrayTunnelBridge -> go_core/bridge_apple.go`.
+  - `XrayTunnelBridge` dynamically loads the Go core symbols (`StartXrayTunnelWithFd`, `StartXrayTunnelWithFdTuned`, `XrayTunnelMemoryStats`, `StopXrayTunnel`, `FreeXrayTunnel`, `FreeCString`, `GetLastXrayTunnelError`).
+  - Startup failures can occur in manager loading, profile preparation, permission/authorization, or provider startup before Go core is reached.
+  - For the full macOS implementation record, process-level runtime shape, and file/function ownership, see [docs/macos-packet-tunnel-implementation.md](macos-packet-tunnel-implementation.md).
+- **Android**:
+  - Uses `XConnectPacketTunnelService` (`VpnService`, foreground service) managed by `PacketTunnelController`.
+  - Passes the TUN file descriptor through `NativePacketTunnelBridge` (`packet_tunnel_jni.cpp`) into `libgo_native_bridge.so` (`go_core/bridge_android.go`, `StartXrayTunnelWithFd` / `StopXrayTunnel` / `FreeXrayTunnel`).
+  - `MainActivity` also handles native Google Sign-In (Credential Manager) and OAuth browser sign-in flows on `plus.svc.xconnect/native`.
+- **Windows**:
+  - Runs the Flutter UI unprivileged; `go_core/bridge_windows.go` spawns the standalone `xconnect-core.exe` (`go_core/cmd/xconnect-core/`) via `ShellExecuteExW` (UAC elevation) with parent PID/creation-time checks and startup-status file handoff.
+  - Manages the `XConnect` Wintun interface, routes, and cleanup inside `xconnect-core.exe`. `DesktopIntegrationCommand` is exported as a compatibility stub on Windows.
+- **Linux**:
+  - `go_core/bridge_linux.go` embeds `xray-core` and delegates privileged network operations to `pkexec` helpers, managing the `xconnect-tun0` kernel TUN interface and reporting status via `GetDesktopRuntimeSnapshot`.
+  - Also owns GTK system tray lifecycle (`RegisterLinuxWindow`, `InitTray`, `InitializeLinuxTrayOnMainThread`) on Flutter's existing GTK event loop.
+
+## Current Testing Status
+
+- **Go Core & Bridge**: Unit tests exist in `go_core/tunnel_governor_test.go`, `go_core/windows_core_process_test.go`, `go_core/cmd/xconnect-core/main_test.go`, and `go_core/internal/`.
+- **Flutter / Dart**: Automated tests under `test/` cover sync/offline caching, session recovery, StoreKit (`test/apple_store_test.dart`, `test/macos_iap_trial_ui_test.dart`), OAuth, DNS/routing policy, diagnostics, repair, and native bridge message/model contracts.
+- **iOS Packet Tunnel**: `ios/RunnerTests/RunnerTests.swift` contains a `testPacketTunnelStartStopSmoke` XCTest exercising `DarwinHostApiImpl` profile save, start, `connected` / `utun` status, and stop; full authorization and real-device behavior still require manual verification.
+- **macOS Packet Tunnel**: `macos/RunnerTests/RunnerTests.swift` is still a placeholder; validation relies primarily on manual checks in [docs/macos-menubar-regression-checklist.md](macos-menubar-regression-checklist.md).
+
+## Open Follow-Ups
+
+- Add macOS automated regression coverage in `macos/RunnerTests/` mirroring the iOS `DarwinHostApiImpl` Packet Tunnel smoke test.
+- Keep expanding startup-phase diagnostics so UI and logs cleanly distinguish manager, authorization, provider, and engine failures across all platforms.
+- Preserve each platform's native system VPN boundary (`NEPacketTunnelProvider`, `VpnService`, Wintun `xconnect-core.exe`, and `pkexec` + `xconnect-tun0`).

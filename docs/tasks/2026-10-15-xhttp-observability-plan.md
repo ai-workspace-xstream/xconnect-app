@@ -15,7 +15,7 @@
 ## 当前集成事实
 
 - App 当前 gitlink 为 `80263da83e96b2972455b0a94b13ee1a10e51391`，`.gitmodules` 仍是 `https://github.com/XTLS/libXray.git`。
-- 组织目标为 `ai-workspace-xstream/libXray`，原 fork 为 `haitaopanhq/libXray`。组织目标本次读取返回 404；迁移尚未确认完成。
+- 组织目标为 `shipyard-products/libXray`（原个人 fork 尚未迁移确认，当前 `.gitmodules` 仍指向 `XTLS/libXray`）。
 - 原 fork main 采用更老的 core/Go 版本，不能直接替换当前 gitlink。先对齐现有功能与 core fork 基线，保留原 fork 的必要改动。
 - `libXray/xray/ping.go`、`ping_batch.go`、`nodep/measure.go` 是实测入口。当前 delay 基于 HEAD 请求；批量路径通过 `core.Dial` 进入代理内核。
 - 外层 httptrace 只能看到外层 Transport 暴露的操作。入口 chrome/uTLS 握手和 H2 复用需要 core hook；目标 TLS 与入口 TLS 必须分开。

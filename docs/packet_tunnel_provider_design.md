@@ -56,7 +56,7 @@ They should not all be treated as the same category of failure.
 
 * Unit tests for Go core packet handling exist in `libXray/xray_wrapper_test.go` and `go_core` packages.
 * Apple `RunnerTests` targets are currently placeholders; there is not yet automated Packet Tunnel startup coverage for manager preparation, authorization flow, or provider startup.
-* Current Apple validation is primarily manual. Use [docs/macos-menubar-regression-checklist.md](/Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus/docs/macos-menubar-regression-checklist.md) together with Packet Tunnel system logs during development.
+* Current Apple validation is primarily manual. Use [docs/macos-menubar-regression-checklist.md](macos-menubar-regression-checklist.md) together with Packet Tunnel system logs during development.
 * During development, verify Packet Tunnel startup using `xcodebuild` or `flutter run`, then inspect `/usr/bin/log show` entries for the `plus.svc.xconnect` subsystem and `PacketTunnel` process.
 
 ## Documentation and Maintenance

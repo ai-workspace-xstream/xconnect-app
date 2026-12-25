@@ -9,14 +9,14 @@
 ## 1. 安装依赖
 
 ```bash
-cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus/tools/xconnect-mcp-server
+cd <repo-root>/tools/xconnect-mcp-server
 go mod tidy
 ```
 
 ## 2. 启动 MCP Server（stdio）
 
 ```bash
-cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus
+cd <repo-root>
 ./scripts/start-xconnect-dev-mcp-server.sh
 ```
 
@@ -32,7 +32,7 @@ cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus
 [mcp_servers.xconnect-dev]
 type = "stdio"
 command = "bash"
-args = ["-lc", "cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus && ./scripts/start-xconnect-dev-mcp-server.sh"]
+args = ["-lc", "cd <repo-root> && ./scripts/start-xconnect-dev-mcp-server.sh"]
 startup_timeout_sec = 30
 ```
 
@@ -42,7 +42,7 @@ startup_timeout_sec = 30
 [mcp_servers.xconnect-runtime]
 type = "stdio"
 command = "bash"
-args = ["-lc", "cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus && ./scripts/start-xconnect-runtime-mcp-server.sh"]
+args = ["-lc", "cd <repo-root> && ./scripts/start-xconnect-runtime-mcp-server.sh"]
 startup_timeout_sec = 30
 ```
 
@@ -53,7 +53,7 @@ startup_timeout_sec = 30
 - command: `bash`
 - args:
   - `-lc`
-  - `cd /Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus && ./scripts/start-xconnect-dev-mcp-server.sh`
+  - `cd <repo-root> && ./scripts/start-xconnect-dev-mcp-server.sh`
 
 ## 5. 可用工具
 
@@ -84,7 +84,7 @@ startup_timeout_sec = 30
 - Xcode MCP server 若提示路径未授权，请设置：
 
 ```bash
-export XCODEMCP_ALLOWED_FOLDERS="/Users/shenlan/workspaces/cloud-neutral-toolkit/xconnect.svc.plus"
+export XCODEMCP_ALLOWED_FOLDERS="<repo-root>"
 ```
 
 ## 7. 推荐 .env 配置（本机调试）
