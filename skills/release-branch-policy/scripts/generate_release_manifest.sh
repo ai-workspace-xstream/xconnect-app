@@ -11,7 +11,7 @@ Usage:
 Examples:
   generate_release_manifest.sh v0.1
   generate_release_manifest.sh v0.1 --out releases/v0.1.yaml
-  generate_release_manifest.sh v0.1 --base /Users/shenlan/workspaces/cloud-neutral-toolkit
+  generate_release_manifest.sh v0.1 --base <workspace-root>
 
 Notes:
   - This script does NOT create/push branches or tags.
@@ -28,7 +28,9 @@ fi
 VERSION="$1"
 shift || true
 
-BASE="/Users/shenlan/workspaces/cloud-neutral-toolkit"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEFAULT_BASE="$(dirname "$(cd "${SCRIPT_DIR}/../../.." && pwd)")"
+BASE="${WORKSPACE_ROOT:-${DEFAULT_BASE}}"
 OUT=""
 
 while [[ $# -gt 0 ]]; do

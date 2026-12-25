@@ -3,16 +3,16 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Copy this skill into all local Cloud-Neutral Toolkit sub-repos.
+Copy this skill into all local workspace sub-repos.
 
 Usage:
-  sync_skill_to_subrepos.sh
+  sync_skill_to_subrepos.sh [--base <dir>]
 
 Copies:
   skills/release-branch-policy -> <repo>/skills/release-branch-policy
 
 Notes:
-  - Local path root: /Users/shenlan/workspaces/cloud-neutral-toolkit
+  - Local path root: <workspace-root> (via --base, WORKSPACE_ROOT, or parent of this repo)
   - Skips directories without .git
 EOF
 }
@@ -32,7 +32,22 @@ print(os.path.realpath(sys.argv[1]))
 PY
 }
 
-BASE="/Users/shenlan/workspaces/cloud-neutral-toolkit"
+BASE="${WORKSPACE_ROOT:-$(dirname "${SRC_REPO_ROOT}")}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --base)
+      BASE="${2:-}"
+      shift 2
+      ;;
+    *)
+      echo "unknown arg: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
 if [[ ! -d "${BASE}" ]]; then
   echo "missing base dir: ${BASE}" >&2
   exit 1
