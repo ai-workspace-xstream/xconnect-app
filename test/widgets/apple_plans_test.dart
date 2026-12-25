@@ -50,7 +50,11 @@ MockClient _mockAppleBackend(List<String> httpCalls) {
   });
 }
 
-Widget _wrap(Widget child, {Locale locale = const Locale('zh')}) {
+Widget _wrap(
+  Widget child, {
+  Locale locale = const Locale('zh'),
+  ThemeData? theme,
+}) {
   return MaterialApp(
     locale: locale,
     supportedLocales: const [Locale('en'), Locale('zh')],
@@ -60,7 +64,7 @@ Widget _wrap(Widget child, {Locale locale = const Locale('zh')}) {
       GlobalWidgetsLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
     ],
-    theme: AppTheme.lightTheme,
+    theme: theme ?? AppTheme.lightTheme,
     home: Scaffold(body: SingleChildScrollView(child: child)),
   );
 }
@@ -344,5 +348,68 @@ void main() {
     // Already-finished tx was already reconciled, so no duplicate sync POST.
     expect(
         httpCalls.where((c) => c == 'POST /api/account/apple/sync').length, 1);
+  });
+
+  testWidgets('dark mode Recommended badge pairs xc.onInk on xc.ink',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'session.baseUrl': SessionManager.defaultWorkspaceEndpoint,
+      'session.token': 'test-token',
+      'session.username': 'tester@example.com',
+    });
+    await SessionManager.instance.init();
+    final httpCalls = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AppleStore.channel, (call) async {
+      switch (call.method) {
+        case 'storefront':
+          return 'USA';
+        case 'unfinished':
+          return [];
+        case 'entitlements':
+          return [];
+        case 'products':
+          return [
+            {
+              'id': 'plus.svc.xconnect.pro.monthly',
+              'name': 'XConnect Pro',
+              'price': '\$9.99',
+              'description': '200 GB monthly',
+              'active': 'false',
+              'foreignBound': 'false',
+            }
+          ];
+        default:
+          return null;
+      }
+    });
+    addTearDown(() async {
+      ApplePlans.resetReconciledCacheForTesting();
+      messenger.setMockMethodCallHandler(AppleStore.channel, null);
+      SharedPreferences.setMockInitialValues({});
+      await SessionManager.instance.init();
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        ApplePlans(client: _mockAppleBackend(httpCalls), onSynced: () {}),
+        theme: AppTheme.darkTheme,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final badgeText = tester.widget<Text>(find.text('推荐'));
+    expect(badgeText.style?.color, XConnectColors.dark.onInk);
+
+    final badgeContainer = tester.widget<Container>(
+      find.ancestor(
+        of: find.text('推荐'),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final decoration = badgeContainer.decoration as BoxDecoration;
+    expect(decoration.color, XConnectColors.dark.ink);
+    expect(decoration.color, const Color(0xFF3E658E));
   });
 }

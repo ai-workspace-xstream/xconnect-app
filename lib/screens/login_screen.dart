@@ -1298,7 +1298,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       height: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: cs.onPrimary,
+                                        color: xc.onInk,
                                       ),
                                     )
                                   : Text(

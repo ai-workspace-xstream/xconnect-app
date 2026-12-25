@@ -11,21 +11,22 @@ import 'package:material_ui/material_ui.dart';
 class AppColors {
   AppColors._();
 
-  // Ice-blue surfaces pair with deeper blue for controls and text.
-  static const Color brand = Color(0xFF216199);
-  static const Color brandHover = Color(0xFF194E7D);
-  static const Color brandMuted = Color(0xFFE4F1FC);
-  static const Color brandBorder = Color(0xFFCADFF1);
-  static const Color brandVivid = Color(0xFF2873AD);
-  static const Color brandDark = Color(0xFF8CC8F6);
-  static const Color brandDarkMuted = Color(0xFF192F45);
+  // xworktech.com unified palette: light blue-gray surfaces with #0058BD primary.
+  static const Color brand = Color(0xFF0058BD);
+  static const Color brandHover = Color(0xFF004A9E);
+  static const Color brandMuted = Color(0xFFE8F0FB);
+  static const Color brandBorder = Color(0xFFD7E4F7);
+  // Decorative / accent blue matching xworktech.com light.ts (not body text on white).
+  static const Color brandVivid = Color(0xFF5B8DEF);
+  static const Color brandDark = Color(0xFFA1C0E8);
+  static const Color brandDarkMuted = Color(0xFF2A3C53);
 
   static const Color ink = brand;
   static const Color inkPressed = brandHover;
   static const Color onInk = Color(0xFFFFFFFF);
-  static const Color inkDark = brandDark;
-  static const Color inkPressedDark = Color(0xFF70B5E9);
-  static const Color onInkDark = Color(0xFF0E1C2A);
+  static const Color inkDark = Color(0xFF3E658E);
+  static const Color inkPressedDark = Color(0xFF496F98);
+  static const Color onInkDark = Color(0xFFFFFFFF);
 
   // Connected and other positive states use the same blue family.
   static const Color success = Color(0xFF236CA7);
@@ -45,11 +46,11 @@ class AppColors {
   static const Color error = Color(0xFFC23B38);
   static const Color errorMuted = Color(0xFFFDEBEA);
   static const Color errorForeground = Color(0xFF7D1F1C);
-  static const Color errorDark = Color(0xFFE57371);
+  static const Color errorDark = Color(0xFFF28B89);
 
   // Traffic series use distinct blue tones alongside directional icons.
-  static const Color download = Color(0xFF216199);
-  static const Color downloadDark = Color(0xFF8CC8F6);
+  static const Color download = brand;
+  static const Color downloadDark = brandDark;
   static const Color upload = Color(0xFF426582);
   static const Color uploadDark = Color(0xFFA5BBCF);
 }
@@ -166,14 +167,14 @@ class XConnectColors extends ThemeExtension<XConnectColors> {
     onInk: AppColors.onInk,
     inkPressed: AppColors.inkPressed,
     cardBackground: Color(0xFFFFFFFF),
-    cardBorder: Color(0xFFDAE7F2),
-    surfaceSunken: Color(0xFFEDF4FA),
-    mutedText: Color(0xFF4F6377),
-    subtleText: Color(0xFF576D81),
-    consoleBackground: Color(0xFF131A24),
-    consoleText: Color(0xFFE2E8F0),
+    cardBorder: Color(0xFFE3E7EE),
+    surfaceSunken: Color(0xFFF2F5F8),
+    mutedText: Color(0xFF525C6E),
+    subtleText: Color(0xFF616C80),
+    consoleBackground: Color(0xFF1B202A),
+    consoleText: Color(0xFFE1E6EF),
     consoleWarning: Color(0xFFE5A344),
-    consoleError: Color(0xFFE57371),
+    consoleError: Color(0xFFF28B89),
     warningBannerBackground: Color(0xFFFDF4E7),
     warningBannerBorder: Color(0xFFF6DEBA),
     warningBannerText: Color(0xFF6E3905),
@@ -182,7 +183,7 @@ class XConnectColors extends ThemeExtension<XConnectColors> {
   static const dark = XConnectColors(
     brand: AppColors.brandDark,
     brandMuted: AppColors.brandDarkMuted,
-    brandBorder: Color(0xFF22354E),
+    brandBorder: Color(0xFF4A6381),
     success: AppColors.successDark,
     successMuted: AppColors.successDarkMuted,
     successForeground: AppColors.successDarkForeground,
@@ -193,15 +194,15 @@ class XConnectColors extends ThemeExtension<XConnectColors> {
     ink: AppColors.inkDark,
     onInk: AppColors.onInkDark,
     inkPressed: AppColors.inkPressedDark,
-    cardBackground: Color(0xFF131A24),
-    cardBorder: Color(0xFF222F3E),
-    surfaceSunken: Color(0xFF1A2433),
-    mutedText: Color(0xFF909EB2),
-    subtleText: Color(0xFF8493A6),
+    cardBackground: Color(0xFF232A36),
+    cardBorder: Color(0xFF414E62),
+    surfaceSunken: Color(0xFF2C3544),
+    mutedText: Color(0xFFBAC4D3),
+    subtleText: Color(0xFFB1BCCB),
     consoleBackground: Color(0xFF0B1017),
-    consoleText: Color(0xFFE2E8F0),
+    consoleText: Color(0xFFE1E6EF),
     consoleWarning: Color(0xFFE5A344),
-    consoleError: Color(0xFFE57371),
+    consoleError: Color(0xFFF28B89),
     warningBannerBackground: Color(0xFF2E2416),
     warningBannerBorder: Color(0xFF4A381E),
     warningBannerText: Color(0xFFF6DEBA),
@@ -320,16 +321,16 @@ class AppTheme {
     primaryContainer: AppColors.brandMuted,
     onPrimaryContainer: AppColors.brand,
     secondary: AppColors.brandVivid,
-    onSecondary: Colors.white,
+    onSecondary: Color(0xFF141920),
     secondaryContainer: AppColors.brandMuted,
     onSecondaryContainer: AppColors.brandHover,
-    surface: Color(0xFFF5F9FD),
-    onSurface: Color(0xFF182D42),
-    onSurfaceVariant: Color(0xFF4F6377),
+    surface: Color(0xFFF8F9FA),
+    onSurface: Color(0xFF141920),
+    onSurfaceVariant: Color(0xFF525C6E),
     error: AppColors.error,
     onError: Colors.white,
     outline: Color(0xFF8896A8),
-    outlineVariant: Color(0xFFDAE7F2),
+    outlineVariant: Color(0xFFE3E7EE),
     shadow: Color(0x0A0F172A),
   );
 
@@ -337,20 +338,20 @@ class AppTheme {
   static const _darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
     primary: AppColors.brandDark,
-    onPrimary: AppColors.onInkDark,
+    onPrimary: Color(0xFF1B202A),
     primaryContainer: AppColors.brandDarkMuted,
     onPrimaryContainer: AppColors.successDarkForeground,
     secondary: AppColors.brandVivid,
-    onSecondary: Color(0xFF0D2147),
+    onSecondary: Color(0xFF141920),
     secondaryContainer: AppColors.successDarkMuted,
     onSecondaryContainer: AppColors.successDarkForeground,
-    surface: Color(0xFF0B0F17),
-    onSurface: Color(0xFFF1F5F9),
-    onSurfaceVariant: Color(0xFF94A3B8),
-    error: Color(0xFFF87171),
+    surface: Color(0xFF1B202A),
+    onSurface: Color(0xFFE1E6EF),
+    onSurfaceVariant: Color(0xFFBAC4D3),
+    error: AppColors.errorDark,
     onError: Color(0xFF601410),
-    outline: Color(0xFF64748B),
-    outlineVariant: Color(0xFF243042),
+    outline: Color(0xFF75859C),
+    outlineVariant: Color(0xFF414E62),
     shadow: Color(0x40000000),
   );
 
@@ -589,20 +590,20 @@ class AppTheme {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
-            return cs.primary.withValues(alpha: 0.38);
+            return xc.ink.withValues(alpha: 0.38);
           }
           if (states.contains(WidgetState.pressed)) return xc.inkPressed;
           if (states.contains(WidgetState.hovered)) {
-            return Color.lerp(cs.primary, xc.inkPressed, 0.5);
+            return Color.lerp(xc.ink, xc.inkPressed, 0.5);
           }
-          return cs.primary;
+          return xc.ink;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.disabled)
-              ? cs.onPrimary.withValues(alpha: 0.62)
-              : cs.onPrimary;
+              ? xc.onInk.withValues(alpha: 0.62)
+              : xc.onInk;
         }),
-        iconColor: WidgetStatePropertyAll(cs.onPrimary),
+        iconColor: WidgetStatePropertyAll(xc.onInk),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         elevation: const WidgetStatePropertyAll(0),
         shadowColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -631,20 +632,20 @@ class AppTheme {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
-            return cs.primary.withValues(alpha: 0.38);
+            return xc.ink.withValues(alpha: 0.38);
           }
           if (states.contains(WidgetState.pressed)) return xc.inkPressed;
           if (states.contains(WidgetState.hovered)) {
-            return Color.lerp(cs.primary, xc.inkPressed, 0.5);
+            return Color.lerp(xc.ink, xc.inkPressed, 0.5);
           }
-          return cs.primary;
+          return xc.ink;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.disabled)
-              ? cs.onPrimary.withValues(alpha: 0.62)
-              : cs.onPrimary;
+              ? xc.onInk.withValues(alpha: 0.62)
+              : xc.onInk;
         }),
-        iconColor: WidgetStatePropertyAll(cs.onPrimary),
+        iconColor: WidgetStatePropertyAll(xc.onInk),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         elevation: const WidgetStatePropertyAll(0),
         shadowColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -731,8 +732,8 @@ class AppTheme {
     XConnectColors xc,
   ) {
     return FloatingActionButtonThemeData(
-      backgroundColor: cs.primary,
-      foregroundColor: cs.onPrimary,
+      backgroundColor: xc.ink,
+      foregroundColor: xc.onInk,
       elevation: 2,
       focusElevation: 2,
       hoverElevation: 3,

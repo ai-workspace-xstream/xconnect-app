@@ -334,7 +334,7 @@ class _ApplePlansState extends State<ApplePlans> with WidgetsBindingObserver {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: isActive ? xc.successMuted : xc.brand,
+                              color: isActive ? xc.successMuted : xc.ink,
                               borderRadius:
                                   BorderRadius.circular(AppRadius.pill),
                             ),
