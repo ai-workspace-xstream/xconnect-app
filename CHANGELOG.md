@@ -1,5 +1,10 @@
 # Unreleased
 
+## 1.2.1+45
+
+- Remove the verbose `RegistrationGuideCard` from the Connector sign-in screen to restore a clean, minimal layout; full account, non-Mainland China store region, 3-day / 5.00 GB trial, and cross-platform sync notes are now displayed on the Web User Center (`/panel`).
+- Keep a standalone compact **Import self-hosted config** (`导入自建配置`) button visible directly under the web registration link on all 5 platforms (iOS, macOS, Android, Windows, Linux).
+
 ## 1.2.1+44
 
 - Enable Mac App Store StoreKit 2 `ApplePlans` bridge (`MethodChannel("plus.svc.xconnect/apple")`) gated by `XCONNECT_APPLE_IAP_ENABLED`.
