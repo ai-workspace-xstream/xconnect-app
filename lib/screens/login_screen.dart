@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 import '../widgets/apple_plans.dart';
 import '../widgets/mobile_login.dart';
-import '../widgets/registration_guide_card.dart';
 import '../widgets/trial_countdown_card.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -1053,14 +1052,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (canSwitchMode && !isRegistration) ...[
-                          RegistrationGuideCard(
-                            onStartRegister: () =>
-                                unawaited(_openConnectorLink(_registration)),
-                            onImportSelfHosted: widget.onImport,
-                          ),
-                          const SizedBox(height: 20),
-                        ],
                         if (_mobile) ...[
                           if (!isMfaRequired &&
                               GlobalState.experimentalOAuthEnabled.value)
@@ -1346,6 +1337,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                         .get('connectorSwitchToRegister'),
                                   ),
                                 ),
+                                if (widget.onImport != null && !isMfaRequired) ...[
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: busy ? null : widget.onImport,
+                                    icon: const Icon(Icons.add_link_rounded,
+                                        size: 18),
+                                    label: Text(
+                                      context.l10n
+                                          .get('onboardingImportConfig'),
+                                    ),
+                                  ),
+                                ],
                               ],
                             );
                           },

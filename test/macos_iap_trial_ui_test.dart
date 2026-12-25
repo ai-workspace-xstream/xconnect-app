@@ -4,10 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:xconnect/l10n/app_localizations.dart';
+import 'package:xconnect/screens/login_screen.dart';
 import 'package:xconnect/services/account_usage_service.dart';
 import 'package:xconnect/services/subscription_guidance.dart';
 import 'package:xconnect/utils/global_config.dart';
-import 'package:xconnect/widgets/registration_guide_card.dart';
 import 'package:xconnect/widgets/trial_countdown_card.dart';
 
 void main() {
@@ -258,28 +258,24 @@ void main() {
     expect(find.text('开通订阅后恢复托管配置与流量额度；自建配置不受影响，仍可免费使用。'), findsOneWidget);
   });
 
-  testWidgets('RegistrationGuideCard keeps self-hosted import clickable',
+  testWidgets(
+      'LoginScreen omits long registration guide card and keeps self-hosted import clickable',
       (tester) async {
-    var registered = false;
     var imported = false;
     await tester.pumpWidget(
       wrap(
-        RegistrationGuideCard(
-          onStartRegister: () => registered = true,
-          onImportSelfHosted: () => imported = true,
-        ),
+        LoginScreen(onImport: () => imported = true),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('前往网页注册'));
-    await tester.tap(find.byIcon(Icons.add_link_rounded));
-    expect(registered, isTrue);
+    expect(find.text('前往网页注册工作区账号'), findsNothing);
+    expect(find.textContaining('切勿绑定中国大陆区商店账号'), findsNothing);
+    expect(find.textContaining('accounts.svc.plus 邮箱'), findsNothing);
+    final importButton = find.widgetWithText(OutlinedButton, '导入自建配置');
+    expect(importButton, findsOneWidget);
+    await tester.ensureVisible(importButton);
+    await tester.tap(importButton);
     expect(imported, isTrue);
-    expect(find.textContaining('切勿绑定中国大陆区商店账号'), findsOneWidget);
-    expect(find.textContaining('5.00 GB（十进制 5,000,000,000 bytes）'), findsOneWidget);
-    expect(find.textContaining('清零剩余流量并暂停托管配置'), findsOneWidget);
-    expect(find.textContaining('开通订阅后恢复（不影响自建配置）'), findsOneWidget);
-    expect(find.textContaining('accounts.svc.plus'), findsOneWidget);
   });
 
   testWidgets('TrialCountdownCard renders live countdown for paid 60 GiB Pro plan',
@@ -365,8 +361,7 @@ void main() {
     expect(find.byIcon(Icons.add_link_rounded), findsOneWidget);
   });
 
-  testWidgets('EN locale aligns trial and registration copy with ToS',
-      (tester) async {
+  testWidgets('EN locale aligns trial copy with ToS', (tester) async {
     final start = DateTime.utc(2026, 12, 24, 0, 0);
     final activeSummary = AccountUsageSummary.fromJson({
       'accountUuid': 'u-en-1',
@@ -385,16 +380,10 @@ void main() {
     await tester.pumpWidget(
       wrap(
         locale: const Locale('en'),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TrialCountdownCard(
-              summary: activeSummary,
-              usedBytes: 1000000000,
-              nowOverride: start.add(const Duration(hours: 12)),
-            ),
-            RegistrationGuideCard(onStartRegister: () {}),
-          ],
+        TrialCountdownCard(
+          summary: activeSummary,
+          usedBytes: 1000000000,
+          nowOverride: start.add(const Duration(hours: 12)),
         ),
       ),
     );
@@ -402,12 +391,6 @@ void main() {
     expect(
       find.text(
         '3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first — remaining traffic is cleared to zero and hosted configuration is paused; subscribing restores access; self-hosted configs are unaffected.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining(
-        'Trial accounts are limited to 3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first',
       ),
       findsOneWidget,
     );

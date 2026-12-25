@@ -97,10 +97,6 @@ class AppLocalizations {
       'subscriptionPeriodExpired': 'Current period ended',
       'trialSelfHostedFreeNote':
           'Subscribing restores hosted access; self-hosted configs are unaffected and remain free.',
-      'registerGuideTitle': 'Create a workspace account on the web',
-      'registerGuideBody':
-          'Importing self-hosted configs is always free without signing in. Please register with your email on the web (do not bind a Mainland China store account; use an international/non-CN account for App Store). Trial accounts are limited to 3 days or 5.00 GB (5,000,000,000 bytes), whichever comes first — remaining traffic is cleared to zero and hosted configuration is paused; subscribing restores access (self-hosted configs are unaffected). Subscriptions bind to your accounts.svc.plus email and sync across iOS, macOS, Android, Windows, and Linux.',
-      'registerGuideAction': 'Register on Web',
       'notifications': 'Notifications',
       'notificationsUnread': 'Notifications: unread quota alert',
       'notificationsEmpty':
@@ -863,10 +859,6 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
           '3 天或 5.00 GB（十进制 5,000,000,000 bytes）任一达到即清零剩余流量并暂停托管配置，开通订阅后恢复（不影响自建配置）。',
       'subscriptionPeriodExpired': '本周期已到期',
       'trialSelfHostedFreeNote': '开通订阅后恢复托管配置与流量额度；自建配置不受影响，仍可免费使用。',
-      'registerGuideTitle': '前往网页注册工作区账号',
-      'registerGuideBody':
-          '导入自建配置永久免费、无需登录。请通过网页使用邮箱注册账号（切勿绑定中国大陆区商店账号，App Store 订阅请使用国际版/非中国大陆 Apple 账户）。试用账号限 3 天或 5.00 GB（十进制 5,000,000,000 bytes），任一达到即清零剩余流量并暂停托管配置，开通订阅后恢复（不影响自建配置）。任一端订阅都会绑定到你的 accounts.svc.plus 邮箱并跨 iOS / macOS / Android / Windows / Linux 自动同步，无需重复订阅。',
-      'registerGuideAction': '前往网页注册',
       'notifications': '通知',
       'notificationsUnread': '通知：有未读额度提醒',
       'notificationsEmpty': '暂无额度提醒。登录并运行应用期间会定期检查。',
