@@ -21,6 +21,7 @@ class TrialCountdownCard extends StatefulWidget {
     this.onImportSelfHosted,
     this.showExternalAction = false,
     this.nowOverride,
+    this.collapsible = false,
   });
 
   final AccountUsageSummary? summary;
@@ -31,6 +32,7 @@ class TrialCountdownCard extends StatefulWidget {
   final VoidCallback? onImportSelfHosted;
   final bool showExternalAction;
   final DateTime? nowOverride;
+  final bool collapsible;
 
   @override
   State<TrialCountdownCard> createState() => _TrialCountdownCardState();
@@ -114,13 +116,13 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
           : widget.usedBytes;
       final ratio = (used / cap).clamp(0.0, 1.0);
       final remaining = trial.remainingTime(now);
-      final urgent =
-          expired || ratio >= 0.7 || remaining.inHours < 24;
+      final urgent = expired || ratio >= 0.7 || remaining.inHours < 24;
 
       final badgeText = expired
           ? l10n.get('trialBadgeExpired')
           : l10n.get('trialBadgeActive');
-      final badgeColor = expired ? xc.warning : (urgent ? xc.warning : xc.brand);
+      final badgeColor =
+          expired ? xc.warning : (urgent ? xc.warning : xc.brand);
 
       final subtitle = expired
           ? (reason == 'quota_exceeded'
@@ -285,9 +287,8 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
                 value: (used / quota).clamp(0.0, 1.0),
                 minHeight: 6,
                 backgroundColor: xc.cardBorder,
-                color: trialOrExhausted || periodExpired
-                    ? xc.warning
-                    : xc.brand,
+                color:
+                    trialOrExhausted || periodExpired ? xc.warning : xc.brand,
               ),
             ),
           ],
@@ -359,6 +360,39 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
     required String footnote,
   }) {
     final xc = context.xColors;
+    final titleText =
+        Text(title, style: Theme.of(context).textTheme.titleSmall);
+    final detail = Text(
+      footnote,
+      style:
+          Theme.of(context).textTheme.bodySmall?.copyWith(color: xc.mutedText),
+    );
+    final content = [body, const SizedBox(height: 6), detail];
+    if (widget.collapsible) {
+      return Material(
+        color: xc.cardBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: xc.cardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: Icon(Icons.data_usage_outlined, color: xc.brand),
+          title: titleText,
+          subtitle: badge == null
+              ? null
+              : Align(
+                  alignment: AlignmentDirectional.centerStart, child: badge),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: content,
+        ),
+      );
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -372,24 +406,12 @@ class _TrialCountdownCardState extends State<TrialCountdownCard> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
+              Expanded(child: titleText),
               if (badge != null) badge,
             ],
           ),
           const SizedBox(height: 8),
-          body,
-          const SizedBox(height: 6),
-          Text(
-            footnote,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: xc.mutedText,
-                ),
-          ),
+          ...content,
         ],
       ),
     );

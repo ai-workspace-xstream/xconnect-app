@@ -1,4 +1,3 @@
-import '../widgets/glass_surface.dart';
 import 'dart:async';
 import 'dart:io';
 import '../widgets/apple_plans.dart';
@@ -166,6 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return Column(
           children: [
             TrialCountdownCard(
+              collapsible: true,
               summary: summary,
               usedBytes: used,
               isLoading: isLoading,
@@ -731,74 +731,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildLoggedInView(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final xc = context.xColors;
-
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (_mobile && widget.onImport != null)
-                TextButton.icon(
-                  onPressed: widget.onImport,
-                  icon: const Icon(Icons.add_link_rounded),
-                  label: Text(context.l10n.get('onboardingImportConfig')),
-                ),
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: GlassSurface.panel(context),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: xc.brandMuted,
-                      child:
-                          Icon(Icons.person_outline, size: 24, color: xc.brand),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _sessionManager.currentUser.value ?? '',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  color: cs.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _sessionManager.baseUrl.value,
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: xc.mutedText,
-                                    ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
+              _buildConnectorAccount(context),
+              const SizedBox(height: 12),
+              _buildSyncStatusCard(context),
               if (SubscriptionGuidance.usesAppleIap &&
                   SessionManager.isDefaultWorkspaceEndpoint(
                     _sessionManager.baseUrl.value,
                   )) ...[
+                const SizedBox(height: 12),
                 ApplePlans(
                   key: ValueKey(
                     '${_sessionManager.currentUser.value}:${_sessionManager.sessionToken?.hashCode ?? 0}',
@@ -809,103 +756,136 @@ class _LoginScreenState extends State<LoginScreen> {
                   },
                   onReauthenticate: _reauthenticate,
                 ),
-                const SizedBox(height: 16),
               ],
-              // Sync status card
-              _buildSyncStatusCard(context),
               ValueListenableBuilder<bool>(
                 valueListenable: GlobalState.usageSummaryEnabled,
                 builder: (context, showUsageSummary, _) {
                   if (!showUsageSummary) return const SizedBox.shrink();
                   return Column(
                     children: [
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       _buildUsageCard(context),
                     ],
                   );
                 },
               ),
-
               const SizedBox(height: 24),
-
-              // Action buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _syncService.syncing,
-                    builder: (context, syncing, _) {
-                      return ElevatedButton.icon(
-                        onPressed: syncing ? null : _handleSyncNow,
-                        icon: syncing
-                            ? SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: xc.onInk,
-                                ),
-                              )
-                            : const Icon(Icons.sync),
-                        label: Text(
-                          syncing
-                              ? context.l10n.get('syncInProgress')
-                              : context.l10n.get('syncNow'),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 16),
-                  OutlinedButton.icon(
-                    onPressed: _handleLogout,
-                    icon: const Icon(Icons.logout),
-                    label: Text(context.l10n.get('logout')),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: xc.error,
-                      side: BorderSide.none,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (widget.onGoHome != null) ...[
-                const SizedBox(height: 12),
-                ValueListenableBuilder<SyncSummary>(
-                  valueListenable: SyncStateStore.instance.summary,
-                  builder: (context, summary, _) {
-                    return ValueListenableBuilder<String>(
-                      valueListenable: GlobalState.activeNodeName,
-                      builder: (context, activeNode, _) {
-                        if (summary.nodeCount <= 0 ||
-                            activeNode.trim().isNotEmpty) {
-                          return const SizedBox.shrink();
-                        }
-                        return TextButton.icon(
-                          onPressed: widget.onGoHome,
-                          icon: const Icon(Icons.home_outlined, size: 18),
-                          label: Text(
-                            context.l10n.get('connectorGoHomeToConnect'),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ],
+              _buildConnectorActions(context),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildConnectorActions(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      children: [
+        if (widget.onImport != null)
+          TextButton.icon(
+            onPressed: widget.onImport,
+            icon: const Icon(Icons.add_link_rounded),
+            label: Text(l10n.get('onboardingImportConfig')),
+          ),
+        if (widget.onGoHome != null)
+          ValueListenableBuilder<SyncSummary>(
+            valueListenable: SyncStateStore.instance.summary,
+            builder: (context, summary, _) {
+              return ValueListenableBuilder<String>(
+                valueListenable: GlobalState.activeNodeName,
+                builder: (context, activeNode, _) {
+                  if (summary.nodeCount <= 0 || activeNode.trim().isNotEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return TextButton.icon(
+                    onPressed: widget.onGoHome,
+                    icon: const Icon(Icons.home_outlined, size: 18),
+                    label: Text(l10n.get('connectorGoHomeToConnect')),
+                  );
+                },
+              );
+            },
+          ),
+        TextButton.icon(
+          onPressed: _handleLogout,
+          style: TextButton.styleFrom(foregroundColor: context.xColors.error),
+          icon: const Icon(Icons.logout),
+          label: Text(l10n.get('logout')),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectorAccount(BuildContext context) {
+    return _connectorCard(
+      context,
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        leading: Icon(Icons.person_outline, color: context.xColors.brand),
+        title: Text(
+          _sessionManager.currentUser.value ?? '',
+          style: Theme.of(context).textTheme.titleMedium,
+          overflow: TextOverflow.ellipsis,
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SelectableText(
+              _sessionManager.baseUrl.value,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _connectorCard(BuildContext context, {required Widget child}) {
+    final xc = context.xColors;
+    return Material(
+      color: xc.cardBackground,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: xc.cardBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _buildSyncButton(BuildContext context) {
+    final xc = context.xColors;
+    return ValueListenableBuilder<bool>(
+      valueListenable: _syncService.syncing,
+      builder: (context, syncing, _) {
+        return ElevatedButton.icon(
+          onPressed: syncing ? null : _handleSyncNow,
+          icon: syncing
+              ? SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: xc.onInk,
+                  ),
+                )
+              : const Icon(Icons.sync),
+          label: Text(
+            syncing
+                ? context.l10n.get('syncInProgress')
+                : context.l10n.get('syncNow'),
+          ),
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: 12,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -921,82 +901,92 @@ class _LoginScreenState extends State<LoginScreen> {
             : context.l10n.get('never');
         final nodeIds = summary.nodeIds;
 
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: xc.cardBackground,
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: xc.cardBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.sync, size: 18, color: xc.brand),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.l10n.get('desktopSync'),
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleSmall
-                        ?.copyWith(color: cs.onSurface),
-                  ),
-                ],
+        final feedback = <Widget>[
+          if (summary.lastError != null) ...[
+            const SizedBox(height: 8),
+            if (summary.lastError != 'subscriptionExpired' &&
+                summary.lastError != DesktopSyncService.syncUnavailableMessage)
+              Text(
+                context.l10n.get(summary.lastError!),
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: cs.error),
               ),
-              const SizedBox(height: 12),
-              if (NetworkAccessPolicy.instance.dedicated) ...[
-                _infoRow(
-                  context,
-                  context.l10n.get('teamDedicated'),
-                  NetworkAccessPolicy.instance.teamName,
-                ),
-              ],
-              _infoRow(context, context.l10n.get('lastSyncTime'), lastSync),
-              const SizedBox(height: 4),
-              _infoRow(
+            if (summary.lastError == DesktopSyncService.sessionExpiredMessage)
+              TextButton(
+                onPressed: _reauthenticate,
+                child: Text(context.l10n.get('connectorSignInAgain')),
+              )
+            else if (const [
+              'subscriptionExpired',
+              DesktopSyncService.syncUnavailableMessage,
+              'quotaPaused',
+              'traffic_stopped',
+            ].contains(summary.lastError)) ...[
+              const SizedBox(height: 8),
+              _buildSubscriptionGuidanceBanner(
                 context,
-                context.l10n.get('syncedNodes'),
-                '${summary.nodeCount}',
+                expired: summary.lastError == 'subscriptionExpired',
+                syncUnavailable: summary.lastError ==
+                    DesktopSyncService.syncUnavailableMessage,
               ),
-              if (nodeIds != null && nodeIds.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                _infoRow(context, context.l10n.get('nodeIds'), nodeIds),
-              ],
-              if (summary.lastError != null) ...[
-                const SizedBox(height: 8),
-                if (summary.lastError != 'subscriptionExpired' &&
-                    summary.lastError !=
-                        DesktopSyncService.syncUnavailableMessage)
-                  Text(
-                    context.l10n.get(summary.lastError!),
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(color: cs.error),
-                  ),
-                if (summary.lastError ==
-                    DesktopSyncService.sessionExpiredMessage)
-                  TextButton(
-                    onPressed: _reauthenticate,
-                    child: Text(context.l10n.get('connectorSignInAgain')),
-                  )
-                else if (const [
-                  'subscriptionExpired',
-                  DesktopSyncService.syncUnavailableMessage,
-                  'quotaPaused',
-                  'traffic_stopped',
-                ].contains(summary.lastError)) ...[
-                  const SizedBox(height: 8),
-                  _buildSubscriptionGuidanceBanner(
-                    context,
-                    expired: summary.lastError == 'subscriptionExpired',
-                    syncUnavailable: summary.lastError ==
-                        DesktopSyncService.syncUnavailableMessage,
-                  ),
+            ],
+          ],
+        ];
+        final nodes = (nodeIds ?? '')
+            .split(',')
+            .map((id) => id.trim())
+            .where((id) => id.isNotEmpty);
+        return _connectorCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
+                leading: Icon(Icons.sync, color: xc.brand),
+                title: Text(
+                  context.l10n.get('desktopSync'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                subtitle: Text(
+                  '${context.l10n.get('syncedNodes')}: ${summary.nodeCount}\n'
+                  '${context.l10n.get('lastSyncTime')}: $lastSync',
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                expandedAlignment: AlignmentDirectional.centerStart,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (NetworkAccessPolicy.instance.dedicated)
+                    _infoRow(
+                      context,
+                      context.l10n.get('teamDedicated'),
+                      NetworkAccessPolicy.instance.teamName,
+                    ),
+                  if (nodes.isEmpty)
+                    Text(context.l10n.get('connectorNoSyncedNodes'))
+                  else ...[
+                    Text(
+                      context.l10n.get('nodeIds'),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      nodes.join('\n'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ],
-              ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...feedback, _buildSyncButton(context)],
+                ),
+              ),
             ],
           ),
         );
@@ -1337,7 +1327,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                         .get('connectorSwitchToRegister'),
                                   ),
                                 ),
-                                if (widget.onImport != null && !isMfaRequired) ...[
+                                if (widget.onImport != null &&
+                                    !isMfaRequired) ...[
                                   const SizedBox(height: 8),
                                   OutlinedButton.icon(
                                     onPressed: busy ? null : widget.onImport,
