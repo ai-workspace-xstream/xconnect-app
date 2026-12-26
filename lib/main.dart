@@ -610,7 +610,10 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         ),
         (
           label: context.l10n.get('connectors'),
-          icon: const Icon(Icons.extension_outlined)
+          icon: Transform.rotate(
+            angle: -0.65,
+            child: const Icon(Icons.link_rounded),
+          )
         ),
         (
           label: context.l10n.get('settings'),
@@ -697,9 +700,8 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
       onOpenDiagnostics: _openDiagnosticsTab,
       onOpenHelp: _openHelpFromHome,
     );
-    final loginPage = LoginScreen(
-        onGoHome: _openHomeTab,
-        onImport: _openImportConfigSheet);
+    final loginPage =
+        LoginScreen(onGoHome: _openHomeTab, onImport: _openImportConfigSheet);
 
     final desktopPages = <Widget>[
       homePage,
@@ -709,7 +711,11 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
       const AboutScreen(),
     ];
 
-    final mobilePages = <Widget>[homePage, loginPage, const SettingsScreen()];
+    final mobilePages = <Widget>[
+      homePage,
+      loginPage,
+      const SettingsScreen(showCategoryCards: true),
+    ];
 
     return LayoutBuilder(
       builder: (context, constraints) {

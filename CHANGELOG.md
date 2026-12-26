@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add six category cards to phone settings and use an interlocking link icon in the mobile Connect tab.
+
 ## 1.2.1+46
 
 - Align Light and Dark theme palettes (`AppColors`, `XConnectColors`, buttons, surfaces, borders, and text contrast pairs) with the `xworktech.com` main site design system (`#0058BD` / `#004A9E` light, `#3E658E` / `#A1C0E8` / `#1B202A` dark).
