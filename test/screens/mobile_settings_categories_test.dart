@@ -9,6 +9,7 @@ import 'package:xconnect/l10n/app_localizations.dart';
 import 'package:xconnect/screens/settings_screen.dart';
 import 'package:xconnect/utils/app_theme.dart';
 import 'package:xconnect/utils/global_config.dart';
+import 'package:xconnect/utils/native_bridge.dart';
 import 'package:xconnect/utils/settings_tab_navigation.dart';
 import 'package:xconnect/widgets/quota_notification_button.dart';
 import 'package:xconnect/widgets/settings_category_card.dart';
@@ -56,11 +57,18 @@ void main() {
           ),
           child: child!,
         ),
-        home: const Scaffold(body: SettingsScreen(showCategoryCards: true)),
+        home: Scaffold(
+          body: SettingsScreen(
+            showCategoryCards: true,
+            readTunnelStatus: () async => const PacketTunnelStatus(
+              status: 'disconnected',
+              utunInterfaces: [],
+            ),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 5));
   }
 
   testWidgets('six cards open their settings and return to the two-column grid',
