@@ -36,9 +36,14 @@ import '../widgets/settings_category_card.dart';
 import '../widgets/log_console.dart' show LogLevel;
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.showCategoryCards = false});
+  const SettingsScreen({
+    super.key,
+    this.showCategoryCards = false,
+    this.readTunnelStatus = NativeBridge.getPacketTunnelStatus,
+  });
 
   final bool showCategoryCards;
+  final Future<PacketTunnelStatus> Function() readTunnelStatus;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -491,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _refreshTunStatus() async {
-    final status = await NativeBridge.getPacketTunnelStatus();
+    final status = await widget.readTunnelStatus();
     if (!mounted) return;
     final connected =
         status.status == 'connected' || status.status == 'connecting';
