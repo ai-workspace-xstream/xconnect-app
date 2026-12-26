@@ -32,10 +32,13 @@ import '../widgets/diagnostics/browser_privacy_section.dart';
 import '../widgets/repair/repair_section.dart';
 import '../widgets/settings_row.dart';
 import '../widgets/settings_tab_bar.dart';
+import '../widgets/settings_category_card.dart';
 import '../widgets/log_console.dart' show LogLevel;
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.showCategoryCards = false});
+
+  final bool showCategoryCards;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -62,6 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Index into the tab list built by [_settingsTabs].
   int _selectedTab = 0;
+  SettingsTabId? _openCategory;
   String _draftXhttpMode = XhttpAdvancedConfig.mode.value;
   Set<String> _draftXhttpAlpn = <String>{...XhttpAdvancedConfig.alpn.value};
   String _draftXhttpXmuxMaxConcurrency =
@@ -925,6 +929,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // rather than silently landing on tab 0.
       if (resolved != null) {
         _selectedTab = resolved;
+        _openCategory = entries[resolved].id;
       }
       // Cleared after this frame, not inline: mutating the notifier here
       // would re-enter build via its own listener.
@@ -933,6 +938,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           GlobalState.settingsTabRequest.value = null;
         }
       });
+    }
+
+    if (widget.showCategoryCards) {
+      return _buildMobileCategories(context, entries);
     }
 
     final index = _selectedTab.clamp(0, entries.length - 1);
@@ -985,21 +994,126 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: SingleChildScrollView(
                   key: PageStorageKey<int>(index),
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var i = 0; i < blocks.length; i++) ...[
-                        if (i > 0) const SizedBox(height: _groupGap),
-                        blocks[i],
-                      ],
-                    ],
-                  ),
+                  child: _categoryContent(blocks),
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _categoryContent(List<Widget> blocks) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (index, block) in blocks.indexed) ...[
+            if (index > 0) const SizedBox(height: _groupGap),
+            block,
+          ],
+        ],
+      );
+
+  Widget _buildMobileCategories(
+    BuildContext context,
+    List<({SettingsTabId id, SettingsTab tab, List<Widget> blocks})> entries,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = entries.where((entry) => entry.id == _openCategory);
+    return Material(
+      color: scheme.surface,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+            child: selected.isEmpty
+                ? _buildCategoryGrid(entries)
+                : _buildCategoryDetails(context, selected.single),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryGrid(
+    List<({SettingsTabId id, SettingsTab tab, List<Widget> blocks})> entries,
+  ) {
+    final categories = [
+      for (final entry in entries)
+        if (entry.id != SettingsTabId.notifications) entry,
+      ...entries.where((entry) => entry.id == SettingsTabId.notifications),
+    ];
+
+    return ListView(
+      key: const PageStorageKey('settings-category-grid'),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      children: [
+        for (var index = 0; index < categories.length; index += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final entry in categories.skip(index).take(2)) ...[
+                    if (entry != categories[index]) const SizedBox(width: 14),
+                    Expanded(
+                      child: SettingsCategoryCard(
+                        id: entry.id,
+                        title: entry.tab.label,
+                        onTap: () => setState(() => _openCategory = entry.id),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryDetails(
+    BuildContext context,
+    ({SettingsTabId id, SettingsTab tab, List<Widget> blocks}) entry,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('settings-category-back'),
+              onPressed: () => setState(() => _openCategory = null),
+              icon: const Icon(Icons.arrow_back),
+              label: Text(context.l10n.get('settings')),
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            key: PageStorageKey(entry.id),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
+              if (entry.id != SettingsTabId.notifications) ...[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    entry.tab.label,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              _categoryContent(entry.blocks),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
