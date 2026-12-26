@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add collapsible Connector cards and a consistent order for import, return to Home, and sign out across platforms.
+
 - Add six category cards to phone settings and use an interlocking link icon in the mobile Connect tab.
 
 ## 1.2.1+46
